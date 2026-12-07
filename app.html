@@ -735,8 +735,7 @@ const prevMes=k=>{const[y,m]=k.split("-").map(Number);const d=new Date(y,m-2,1);
 function datosReporte(){
   // Primero el área, después los empleados de esa área.
   const visAll=visiblesRep(S.viewer);const areasVis=AREAS.filter(a=>visAll.some(e=>e.area===a));
-  if(S.rarea&&!areasVis.includes(S.rarea))S.rarea="";
-  if(areasVis.length===1)S.rarea=areasVis[0];
+  S.rarea=""; // Sin filtro por área: se filtra solo por empleado.
   const visE=visAll.filter(e=>!S.rarea||e.area===S.rarea);const vis=visE.map(e=>e.nombre);
   S.remps=S.remps.filter(n=>vis.includes(n));if(!S.remps.length)S.remps=vis.slice();
   const sel=new Set(S.remps);
@@ -805,7 +804,7 @@ function renderReportes(){
   const filasCli=clis.slice(0,S.cliTodos?999:10).map(([c,v])=>`<div class="hb"><div class="hl"><span>${esc(c)}</span><span class="muted">${tot?Math.round(v/tot*100):0}% de las horas</span></div><div class="ht"><span style="width:${v/mc*100}%"></span></div><div class="num">${fmt(v)}</div></div>`).join("");
   const cliOpts=soloYo?[...new Set(cliActivos(D.vis[0].nombre).concat(S.regs.filter(x=>x.emp===D.vis[0].nombre).map(x=>x.cliente)))].sort((a,b2)=>a.localeCompare(b2,"es")):S.cat.cli.slice().sort(porNombre).map(c=>c.n);
   if(S.rcli&&!cliOpts.includes(S.rcli))cliOpts.push(S.rcli);
-  const resumenF=[S.rarea||(D.areasVis.length>1?"Todas las áreas":""),D.quien,S.rcli||"Todos los clientes",S.rtar?D.que:"",S.rfac?(S.rfac==="si"?"Facturable":"No facturable"):"",mesTxt(S.rmes)].filter(Boolean).join(" · ");
+  const resumenF=[D.quien,S.rcli||"Todos los clientes",S.rtar?D.que:"",S.rfac?(S.rfac==="si"?"Facturable":"No facturable"):"",mesTxt(S.rmes)].filter(Boolean).join(" · ");
   const ancho=window.matchMedia&&window.matchMedia("(min-width:1000px)").matches;
   const inc1=uno?D.porEmp[0].inc:[];
   app.innerHTML=`
@@ -817,7 +816,6 @@ function renderReportes(){
       <div class="field"><label for="rmes">Mes</label><select id="rmes">${D.meses.map(k=>`<option value="${k}" ${k===S.rmes?"selected":""}>${mesTxt(k)}</option>`).join("")}</select></div>
       <div class="field"><label for="rcli">Cliente</label><select id="rcli"><option value="">Todos</option>${cliOpts.map(c=>`<option ${c===S.rcli?"selected":""}>${esc(c)}</option>`).join("")}</select></div>
     </section>`:`<details class="fbox" ${S.fOpen||ancho?"open":""}><summary><span>Filtros</span><span class="muted">${esc(resumenF)}</span></summary><section class="filters" aria-label="Filtros">
-      ${D.areasVis.length>1?`<div class="field wide"><label for="rarea">Área</label><select id="rarea"><option value="">Todas las áreas</option>${D.areasVis.map(a=>`<option ${a===S.rarea?"selected":""}>${a}</option>`).join("")}</select></div>`:""}
       <div class="field wide"><span class="lbl">Empleados${S.rarea?" de "+S.rarea:""}</span>
         <details class="picker" ${S.pickOpen?"open":""}><summary><span>${D.quien}</span><span class="muted">${S.remps.length} de ${D.vis.length}</span></summary>
           <div class="pk"><div class="pkbar"><button type="button" class="del" id="ptodos">Todos</button>${D.vis.some(e=>e.nombre===S.viewer)?`<button type="button" class="del" id="pninguno">Solo yo</button>`:""}</div>${grupos}</div></details>
