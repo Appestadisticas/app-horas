@@ -387,7 +387,7 @@ const SUB_COMP="COMPENSATORIO";
 const esComp=x=>x.tarea==="INTERNO"&&x.sub===SUB_COMP;
 function bancoDe(emp=ME,sinId){let g=0,u=0;for(const c of S.cierres)if(c.emp===emp&&c.res==="guarda")g+=c.min||0;for(const x of S.regs)if(x.emp===emp&&esComp(x)&&x.id!==sinId)u+=x.min;return{guardadas:g,usadas:u,saldo:g-u}}
 function bancoTxt(emp=ME){const b=bancoDe(emp);if(!b.guardadas&&!b.usadas)return "";
-  return `<div class="hint">Banco de horas: <b>${fmt(Math.max(0,b.saldo))} h disponibles</b> (guardaste ${fmt(b.guardadas)} h${b.usadas?`, usaste ${fmt(b.usadas)} h`:""}). Para tomártelas, cargá INTERNO › Compensatorio.</div>`}
+  return `<div class="hint">Banco de horas (acumulado): guardaste ${fmt(b.guardadas)} h${b.usadas?` y usaste ${fmt(b.usadas)} h`:""}. Para tomártelas, cargá INTERNO › Compensatorio.</div>`}
 function normalizarCat(){const t=S.cat.serv.find(x=>x.n==="INTERNO");if(!t)return;for(const n of["IT - IA Y AUTOMATIZACIONES","LICENCIA POR MATERNIDAD",SUB_COMP])if(!t.sub.some(y=>y.n===n))t.sub.push({n,act:true});
   S.cat.cli.forEach(c=>{delete c.s})}
 normalizarCat();
@@ -646,10 +646,11 @@ function render(){
       <div class="row" style="align-items:center"><h2>Saldo del mes</h2><select id="pmes" class="mini" aria-label="Mes">${mesesP.map(k=>`<option value="${k}" ${k===mesP?"selected":""}>${mesTxt(k)}</option>`).join("")}</select></div>
       <div class="row"><span class="big">${fmt(p.cargadas)}<span class="muted" style="font-size:16px"> / ${fmt(p.esperadas)} h</span></span></div>
       <div class="bar"><span style="width:${pct(p.cumplidas)}%;background:var(--accent)"></span></div>
-      <div class="stats">
+      <div class="stats" style="grid-template-columns:repeat(4,1fr)">
         <div class="stat"><span class="tag">Horas del mes</span><span class="num">${fmt(p.esperadas)}</span></div>
         <div class="stat falta"><span class="tag">Faltan</span><span class="num">${fmt(p.falta)}</span></div>
         <div class="stat extra"><span class="tag">Extra</span><span class="num">${fmt(p.extra)}</span></div>
+        <div class="stat extra" title="Acumulado: extras guardadas al cerrar cada mes, menos lo cargado como Compensatorio"><span class="tag">Banco de horas</span><span class="num">${fmt(Math.max(0,bancoDe(ME).saldo))}</span></div>
       </div>
       <div class="hint">${p.hab-p.fer} días hábiles${p.fer?` (ya descontados ${p.fer} ${p.fer===1?"feriado":"feriados"})`:""} × ${J/60} h${p.dev?`, más ${fmt(p.dev)} h a devolver de ${mesTxt(mesAnt(mesP))}`:""}.</div>
       ${estadoCierre(mesP)}
