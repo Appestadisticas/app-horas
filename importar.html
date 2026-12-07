@@ -53,7 +53,14 @@ function aDocs(d){
 }
 $("go").onclick=async()=>{
   const f=$("f").files[0];if(!f)return log("Elegí el archivo.");
-  let docs;try{docs=aDocs(await leer(f))}catch(e){return log("No pude leer el archivo: "+e.message)}
+  let datos,docs;try{datos=await leer(f);docs=aDocs(datos)}catch(e){return log("No pude leer el archivo: "+e.message)}
+  // Clientes nuevos: se suman al catálogo actual sin pisar nada.
+  if(Array.isArray(datos.agregarClientes)&&datos.agregarClientes.length){
+    try{const ref=fs.doc("config/cat");const cat=(await ref.get()).data();const ya=new Set(cat.cli.map(c=>c.n));
+      const nuevos=datos.agregarClientes.filter(c=>!ya.has(c.n));
+      if(nuevos.length){cat.cli=cat.cli.concat(nuevos);await ref.set(cat)}
+      log("Clientes nuevos agregados: "+(nuevos.map(c=>c.n).join(", ")||"ninguno (ya estaban)"))}catch(e){log("No pude agregar los clientes: "+e.message)}
+  }
   log("Encontré "+Object.keys(docs).length+" documentos. Importando…");let n=0;
   for(const [path,body] of Object.entries(docs)){
     let b=JSON.parse(JSON.stringify(body));
