@@ -13,6 +13,7 @@
 <section id="s1" hidden><h2>Administradores</h2><p>Un mail por línea. Pueden aprobar pedidos y cambiar la configuración.</p><textarea id="adm"></textarea>
 <p>Mails de afuera del estudio que pueden entrar (uno por línea):</p><textarea id="perm"></textarea><p><button id="gadm">Guardar</button></p></section>
 <section id="s2" hidden><h2>Importar datos de la app anterior</h2><p>Una sola vez. Elegí el último backup en Excel bajado de la app anterior ("Back UP dia ….xlsx").</p><p><input type="file" id="f" accept=".xlsx,.json"></p><button id="go">Importar</button></section>
+<section id="s3" hidden><h2>Borrar todos los pedidos</h2><p>Borra todos los pedidos (pendientes, aprobados y rechazados) de todos los empleados. Sirve para limpiar los de prueba. No se puede deshacer.</p><button id="bped" style="background:#b00020">Borrar todos los pedidos</button></section>
 <pre id="log"></pre>
 <script>
 const log=t=>{document.getElementById("log").textContent+=t+"\n"};const $=id=>document.getElementById(id);
@@ -25,8 +26,12 @@ auth.onAuthStateChanged(async u=>{
   if(!a.exists){$("s0").hidden=false;return}
   const d=a.data();const yo=u.email.toLowerCase();
   if(!(d.owners||[]).includes(yo)){$("who").textContent+=" — no sos dueño, no podés cambiar esto.";return}
-  $("adm").value=(d.admins||[]).join("\n");$("perm").value=(d.permitidos||[]).join("\n");$("s1").hidden=false;$("s2").hidden=false;
+  $("adm").value=(d.admins||[]).join("\n");$("perm").value=(d.permitidos||[]).join("\n");$("s1").hidden=false;$("s2").hidden=false;$("s3").hidden=false;
 });
+$("bped").onclick=async()=>{
+  try{const q=await fs.collection("auts").get();if(!q.size)return log("No hay pedidos para borrar.");
+    if(!confirm("Se van a borrar "+q.size+" pedidos. No se puede deshacer. ¿Seguro?"))return;
+    let n=0;for(const d of q.docs){await d.ref.delete();n++}log("Listo: "+n+" pedidos borrados.")}catch(e){log("No se pudo: "+e.message)}};
 $("duen").onclick=async()=>{try{await fs.doc("config/acceso").set({owners:[auth.currentUser.email.toLowerCase()],admins:[],permitidos:[]});location.reload()}catch(e){log("No se pudo: "+e.message)}};
 $("gadm").onclick=async()=>{try{await fs.doc("config/acceso").update({admins:lista($("adm").value),permitidos:lista($("perm").value)});log("Guardado.")}catch(e){log("No se pudo: "+e.message)}};
 // Lee la hoja "Copia completa" del backup y arma los documentos de la base.
