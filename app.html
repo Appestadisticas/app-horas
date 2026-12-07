@@ -712,7 +712,11 @@ function bindNav(){app.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=
 const MES_BASE="2026-10";
 function listaMeses(fut){const out=[];const h=new Date();for(let i=fut?-3:0;i<13;i++){const d=new Date(h.getFullYear(),h.getMonth()-i,1);const k=d.getFullYear()+"-"+pad(d.getMonth()+1);if(k>=MES_BASE&&(i>=0||S.regs.some(x=>x.emp===ME&&x.dia.slice(0,7)===k)))out.push(k)}return out.length?out:[MES_BASE]}
 // Hay mes anterior para comparar solo desde noviembre 2026 y si tiene horas cargadas.
-const hayAnt=D=>prevMes(S.rmes)>=MES_BASE&&D.ant.length>0;
+const hayAnt=D=>(S._ms||[S.rmes]).length===1&&prevMes(S.rmes)>=MES_BASE&&D.ant.length>0;
+// Varios meses en reportes: S.rmeses (vacío = todos). S._ms = meses efectivos, S.rmes = el último elegido.
+const MSEL=()=>S._ms||[S.rmes];
+function netoMeses(ms,n){const o={esperadas:0,cargadas:0,falta:0,extra:0};for(const m of ms){const k=netoMesK(m,n);for(const c in o)o[c]+=k[c]||0}return o}
+const mesesTxt=()=>{const ms=MSEL();return ms.length===1?mesTxt(ms[0]):`${mesTxt(ms[0])} a ${mesTxt(ms[ms.length-1])} (${ms.length} meses)`};
 // Por qué cambiaron las horas contra el mes anterior. Sin filtros: horas cargadas = horas del mes − sin cargar + extra, así que la diferencia se explica exacta por días hábiles, horas extra y horas sin cargar. Con filtros: las subtareas que más cambiaron.
 function motivoDif(D){
   if(!hayAnt(D))return null;
@@ -762,16 +766,19 @@ function datosReporte(){
   const sel=new Set(S.remps);
   const meses=listaMeses();
   if(!meses.includes(S.rmes))S.rmes=HOY.slice(0,7);
+  if(S.rmeses===undefined)S.rmeses=[S.rmes];
+  S.rmeses=aLista(S.rmeses).filter(k=>meses.includes(k));
+  const ms=(S.rmeses.length?S.rmeses:meses).slice().sort();S._ms=ms;S.rmes=ms[ms.length-1];
   const areasSel=[...new Set(S.remps.map(n=>EMP[n].area))];
   const cat={};S.cat.serv.slice().sort(porNombre).forEach(x=>cat[x.n]=x.sub.map(y=>y.n));
   S.rcli=aLista(S.rcli);S.rtar=aLista(S.rtar).filter(t=>cat[t]);S.rsub=aLista(S.rsub).filter(k=>S.rtar.includes(k.split("|")[0]));S.rfac="";
   const pasa=(x,mes)=>sel.has(x.emp)&&x.dia.slice(0,7)===mes&&(!S.rcli.length||S.rcli.includes(x.cliente))&&(!S.rtar.length||S.rtar.includes(x.tarea))&&(!S.rsub.length||S.rsub.includes(x.tarea+"|"+x.sub));
-  const f=S.regs.filter(x=>pasa(x,S.rmes)).sort((a,b)=>a.dia<b.dia?-1:a.dia>b.dia?1:a.emp<b.emp?-1:1);
-  const ant=S.regs.filter(x=>pasa(x,prevMes(S.rmes)));
+  const f=S.regs.filter(x=>ms.includes(x.dia.slice(0,7))&&pasa(x,x.dia.slice(0,7))).sort((a,b)=>a.dia<b.dia?-1:a.dia>b.dia?1:a.emp<b.emp?-1:1);
+  const ant=ms.length===1?S.regs.filter(x=>pasa(x,prevMes(S.rmes))):[];
   const [yy,mm]=S.rmes.split("-").map(Number);const dim=new Date(yy,mm,0).getDate();
   const porEmp=S.remps.map(n=>{const xs=f.filter(x=>x.emp===n);const tot=xs.reduce((a,x)=>a+x.min,0);const tf=xs.filter(fact).reduce((a,x)=>a+x.min,0);
-    const inc=[];for(let i=1;i<=dim;i++){const k=S.rmes+"-"+pad(i);if(incompleto(k,n))inc.push(k)}
-    const neto=netoMesK(S.rmes,n);const esp=espHasta(S.rmes,n);
+    const inc=[];for(const m of ms){const[y2,m2]=m.split("-").map(Number);const dm=new Date(y2,m2,0).getDate();for(let i=1;i<=dm;i++){const k=m+"-"+pad(i);if(incompleto(k,n))inc.push(k)}}
+    const neto=netoMeses(ms,n);const esp=ms.reduce((t,m)=>t+espHasta(m,n),0);
     return{n,area:EMP[n].area,tot,tf,dias:new Set(xs.map(x=>x.dia)).size,inc,falta:neto.falta,extra:neto.extra,car:neto.cargadas,esp,pct:esp?Math.min(100,Math.round(neto.cargadas/esp*100)):null}}).sort((a,b)=>AREAS.indexOf(a.area)-AREAS.indexOf(b.area)||a.n.localeCompare(b.n));
   const quien=S.remps.length===1?corto(S.remps[0]):S.remps.length===vis.length&&vis.length>1?(S.rarea?"Toda el área "+S.rarea:"Todo el estudio"):S.remps.length+" empleados";
   return{vis:visE,areasVis,meses,cat,f,ant,yy,mm,dim,porEmp,quien,que:queTxt()};
@@ -792,7 +799,7 @@ function renderReportes(){
   // gráfico por día
   const maxV=Math.max(uno?EMP[uno].jor:60,...Object.values(porDia));const paso=maxV>1440?Math.ceil(maxV/4/60)*60:120;const top=Math.ceil(maxV/paso)*paso;
   const W=dim*16+40,H=170,b=22,l=36,ch=H-b-10;const y=v=>10+ch-(v/top)*ch;
-  let svg=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Horas por día de ${D.que} en ${mesTxt(S.rmes)}">`;
+  let svg=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Horas por día de ${D.que} en ${mesesTxt()}">`;
   for(let t=0;t<=top;t+=paso){svg+=`<line x1="${l}" x2="${W}" y1="${y(t)}" y2="${y(t)}" class="grid"/><text x="${l-6}" y="${y(t)+4}" text-anchor="end" class="ax">${t/60}</text>`}
   for(let i=1;i<=dim;i++){const k=S.rmes+"-"+pad(i);const v=porDia[k]||0;const x=l+(i-1)*16+3;const we=noLaborable(k);
     if(we)svg+=`<rect x="${x-3}" y="10" width="16" height="${ch}" class="we"/>`;
@@ -800,6 +807,12 @@ function renderReportes(){
     if(i===1||i%5===0)svg+=`<text x="${x+5}" y="${H-6}" text-anchor="middle" class="ax">${i}</text>`}
   if(uno&&!S.rtar.length){const J=EMP[uno].jor;svg+=`<line x1="${l}" x2="${W}" y1="${y(J)}" y2="${y(J)}" class="ref"/><text x="${W-2}" y="${y(J)-4}" text-anchor="end" class="ax">jornada ${J/60} h</text>`}
   svg+=`</svg>`;
+  // Varios meses: en vez de horas por día, horas por mes.
+  if(MSEL().length>1){const ms=MSEL();const pm={};f.forEach(x=>{const k=x.dia.slice(0,7);pm[k]=(pm[k]||0)+x.min});const mx=Math.max(60,...Object.values(pm));const pso=Math.max(60,Math.ceil(mx/4/600)*600);const tp=Math.ceil(mx/pso)*pso;
+    const W2=Math.max(W,ms.length*60+50),bw=(W2-l-10)/ms.length,y2=v=>10+ch-(v/tp)*ch;svg=`<svg viewBox="0 0 ${W2} ${H}" role="img" aria-label="Horas por mes">`;
+    for(let t=0;t<=tp;t+=pso)svg+=`<line x1="${l}" x2="${W2}" y1="${y2(t)}" y2="${y2(t)}" class="grid"/><text x="${l-6}" y="${y2(t)+4}" text-anchor="end" class="ax">${t/60}</text>`;
+    ms.forEach((m,i)=>{const v=pm[m]||0;const bb=Math.min(60,bw*.6),x=l+i*bw+(bw-bb)/2;if(v)svg+=`<rect x="${x}" y="${y2(v)}" width="${bb}" height="${10+ch-y2(v)}" rx="2" class="col"><title>${mesTxt(m)}: ${fmt(v)} h</title></rect><text x="${x+bb/2}" y="${y2(v)-4}" text-anchor="middle" class="ax">${fmt(v)}</text>`;
+      svg+=`<text x="${x+bb/2}" y="${H-6}" text-anchor="middle" class="ax">${MESES[Number(m.slice(5))-1].slice(0,3)}</text>`});svg+=`</svg>`}
   // por subtarea
   const porSub={};f.forEach(x=>{const k=x.tarea+"|"+x.sub;porSub[k]=(porSub[k]||0)+x.min});
   const subs=Object.entries(porSub).sort((a,b2)=>b2[1]-a[1]);const ms=subs.length?subs[0][1]:1;
@@ -825,7 +838,7 @@ function renderReportes(){
   const filasCli=clis.slice(0,S.cliTodos?999:10).map(([c,v])=>`<div class="hb"><div class="hl"><span>${esc(c)}</span><span class="muted">${tot?Math.round(v/tot*100):0}% de las horas</span></div><div class="ht"><span style="width:${v/mc*100}%"></span></div><div class="num">${fmt(v)}</div></div>`).join("");
   const cliOpts=soloYo?[...new Set(cliActivos(D.vis[0].nombre).concat(S.regs.filter(x=>x.emp===D.vis[0].nombre).map(x=>x.cliente)))].sort((a,b2)=>a.localeCompare(b2,"es")):S.cat.cli.slice().sort(porNombre).map(c=>c.n);
   S.rcli.forEach(c=>{if(!cliOpts.includes(c))cliOpts.push(c)});const cliItems=cliOpts.map(c=>({v:c,t:c}));
-  const resumenF=[D.quien,cliTxt(),S.rtar.length?D.que:"",mesTxt(S.rmes)].filter(Boolean).join(" · ");
+  const resumenF=[D.quien,cliTxt(),S.rtar.length?D.que:"",mesesTxt()].filter(Boolean).join(" · ");
   const ancho=window.matchMedia&&window.matchMedia("(min-width:1000px)").matches;
   const inc1=uno?D.porEmp[0].inc:[];
   app.innerHTML=`
@@ -834,7 +847,7 @@ function renderReportes(){
     ${REAL&&esAdmin(REAL)?`<div class="vercomo ${S.viewer!==REAL?"otro":""}"><label for="vc">Ver como</label><select id="vc">${(VER_COMO.some(x=>x[0]===S.viewer)?VER_COMO:VER_COMO.concat([[S.viewer,ROL_TXT[EMP[S.viewer].rol]]])).map(([n,t])=>`<option value="${n}" ${n===S.viewer?"selected":""}>${corto(n)} · ${t}</option>`).join("")}</select></div>`:""}
     <div class="rgrid"><aside class="side">
     ${soloYo?`<section class="filters" aria-label="Filtros">
-      <div class="field"><label for="rmes">Mes</label><select id="rmes">${D.meses.map(k=>`<option value="${k}" ${k===S.rmes?"selected":""}>${mesTxt(k)}</option>`).join("")}</select></div>
+      ${multiPick("mes","Mes",D.meses.map(k=>({v:k,t:mesTxt(k)})),S.rmeses,"Todos los meses",false)}
       ${multiPick("cli","Cliente",cliItems,S.rcli,"Todos los clientes",true)}
     </section>`:`<details class="fbox" ${S.fOpen||ancho?"open":""}><summary><span>Filtros</span><span class="muted">${esc(resumenF)}</span></summary><section class="filters" aria-label="Filtros">
       <div class="field wide"><span class="lbl">Empleados${S.rarea?" de "+S.rarea:""}</span>
@@ -842,31 +855,31 @@ function renderReportes(){
           <div class="pk"><div class="pkbar"><button type="button" class="del" id="ptodos">Todos</button>${D.vis.some(e=>e.nombre===S.viewer)?`<button type="button" class="del" id="pninguno">Solo yo</button>`:""}</div>${grupos}</div></details>
       </div>
       ${multiPick("cli","Cliente",cliItems,S.rcli,"Todos los clientes",true)}
-      <div class="field"><label for="rmes">Mes</label><select id="rmes">${D.meses.map(k=>`<option value="${k}" ${k===S.rmes?"selected":""}>${mesTxt(k)}</option>`).join("")}</select></div>
+      ${multiPick("mes","Mes",D.meses.map(k=>({v:k,t:mesTxt(k)})),S.rmeses,"Todos los meses",false)}
       ${multiPick("tar","Tarea",tarItems,S.rtar,"Todas las tareas",false)}
       ${multiPick("sub","Subtarea"+(S.rtar.length?"":" (elegí primero una tarea)"),subItems,S.rsub,"Todas las subtareas",subItems.length>12,!S.rtar.length)}
     </section></details>`}
     <div class="dl">${puedeDescargar(S.viewer)?`<button class="btn ghost" id="dpdf">Descargar PDF</button>`:""}<button class="btn ghost" id="dxls">Descargar Excel</button>${puedeDescargar(S.viewer)?`<button class="btn ghost" id="dext">Horas extra (Excel)</button>`:""}</div><div class="err" id="derr" hidden></div>
     </aside><div class="main">
     <section class="bal">
-      <div class="tag">${esc(D.quien+" · "+cliTxt()+" · "+D.que+" · "+mesTxt(S.rmes))}</div>
+      <div class="tag">${esc(D.quien+" · "+cliTxt()+" · "+D.que+" · "+mesesTxt())}</div>
       <div class="big">${fmt(tot)} <span class="muted" style="font-size:16px">h</span></div>
       <div class="stats">
         <div class="stat"><span class="tag">Días con carga</span><span class="num">${nd}</span></div>
         ${S.remps.length>1?`<div class="stat"><span class="tag">Promedio por persona</span><span class="num">${fmt(Math.round(tot/S.remps.length/15)*15)}</span></div>`:`<div class="stat"><span class="tag">Promedio por día</span><span class="num">${nd?fmt(Math.round(tot/nd/15)*15):"0.00"}</span></div>`}
-        ${hayAnt(D)?`<div class="stat"><span class="tag">vs ${MESES[Number(prevMes(S.rmes).slice(5))-1]}</span><span class="num">${(dif>=0?"+":"−")+fmt(Math.abs(dif))}</span></div>`:`<div class="stat"><span class="tag">Horas del mes</span><span class="num">${fmt(S.remps.reduce((a,n)=>a+netoMesK(S.rmes,n).esperadas,0))}</span></div>`}
+        ${hayAnt(D)?`<div class="stat"><span class="tag">vs ${MESES[Number(prevMes(S.rmes).slice(5))-1]}</span><span class="num">${(dif>=0?"+":"−")+fmt(Math.abs(dif))}</span></div>`:`<div class="stat"><span class="tag">Horas ${MSEL().length>1?"de los meses":"del mes"}</span><span class="num">${fmt(S.remps.reduce((a,n)=>a+netoMeses(MSEL(),n).esperadas,0))}</span></div>`}
       </div>
       ${hayAnt(D)?`<div class="hint">Diferencia con ${MESES[Number(prevMes(S.rmes).slice(5))-1]}: ${esc(motivoDif(D).join(" · "))}</div>`:""}
       ${tot?`<div class="split" aria-label="Facturable ${pf}%"><div class="bar"><span style="width:${pf}%;background:var(--accent)"></span><span style="width:${100-pf}%;background:var(--nf)"></span></div>
         <div class="leg"><span><i style="background:var(--accent)"></i>Facturable <b class="num">${fmt(tf)} h · ${pf}%</b></span><span><i style="background:var(--nf)"></i>No facturable <b class="num">${fmt(tot-tf)} h · ${100-pf}%</b></span></div></div>`:""}
     </section>
-    ${uno?`<section class="bal"><h2>Saldo del mes</h2>
-      ${(n=>`<div class="stats"><div class="stat"><span class="tag">Horas del mes</span><span class="num">${fmt(n.esperadas)}</span></div><div class="stat falta"><span class="tag">Faltan</span><span class="num">${fmt(n.falta)}</span></div><div class="stat extra"><span class="tag">Extra</span><span class="num">${fmt(n.extra)}</span></div></div>`)(netoMesK(S.rmes,uno))}
+    ${uno?`<section class="bal"><h2>${MSEL().length>1?"Saldo de los meses elegidos":"Saldo del mes"}</h2>
+      ${(n=>`<div class="stats"><div class="stat"><span class="tag">${MSEL().length>1?"Horas de los meses":"Horas del mes"}</span><span class="num">${fmt(n.esperadas)}</span></div><div class="stat falta"><span class="tag">Faltan</span><span class="num">${fmt(n.falta)}</span></div><div class="stat extra"><span class="tag">Extra</span><span class="num">${fmt(n.extra)}</span></div></div>`)(netoMeses(MSEL(),uno))}
     </section>`:""}
     ${S.remps.length>1?`<section class="bal"><h2>Por empleado</h2><div class="hint">“% al día”: horas cargadas contra las que correspondían hasta ayer. Tocá un título para ordenar.</div>
       <div style="overflow-x:auto"><table class="tbl"><thead><tr>${th("n","Empleado")}${th("tot","Horas")}${th("pct","% al día")}${th("pf","Fact.")}${th("falta","Faltan")}${th("extra","Extra")}</tr></thead><tbody>${tablaEmp}</tbody></table></div></section>`:""}
     ${S.rcli.length!==1&&clis.length?`<section class="bal"><h2>Horas por cliente</h2><div class="hbars">${filasCli}</div>${clis.length>10?`<button type="button" class="del" id="clit" style="align-self:flex-start">${S.cliTodos?"Ver menos":"Ver los "+clis.length+" clientes"}</button>`:""}</section>`:""}
-    <section class="bal"><h2>Horas por día</h2><div class="chart">${tot?svg:`<div class="empty">No hay horas cargadas con estos filtros.</div>`}</div></section>
+    <section class="bal"><h2>${MSEL().length>1?"Horas por mes":"Horas por día"}</h2><div class="chart">${tot?svg:`<div class="empty">No hay horas cargadas con estos filtros.</div>`}</div></section>
     ${subs.length>1||S.rsub.length!==1?`<section class="bal"><h2>Horas por subtarea</h2><div class="hbars">${filas||`<div class="empty">Sin datos.</div>`}</div></section>`:""}
     </div></div>`;
   const $=id=>document.getElementById(id);
@@ -880,18 +893,17 @@ function renderReportes(){
   app.querySelectorAll(".garea").forEach(c=>c.onchange=()=>{const ns=D.vis.filter(e=>e.area===c.dataset.a).map(e=>e.nombre);const resto=S.remps.filter(x=>!ns.includes(x));setEmps(c.checked?resto.concat(ns):resto.length?resto:S.remps)});
   if($("ptodos"))$("ptodos").onclick=()=>setEmps(D.vis.map(e=>e.nombre));
   if($("pninguno"))$("pninguno").onclick=()=>setEmps([D.vis.some(e=>e.nombre===S.viewer)?S.viewer:D.vis[0].nombre]);
-  $("rmes").onchange=()=>{S.rmes=$("rmes").value;render()};
-  bindPicks((id,v)=>{if(id==="cli")S.rcli=v;if(id==="tar"){S.rtar=v;S.rsub=S.rsub.filter(k=>v.includes(k.split("|")[0]))}if(id==="sub")S.rsub=v;render()});
+  bindPicks((id,v)=>{if(id==="mes")S.rmeses=v;if(id==="cli")S.rcli=v;if(id==="tar"){S.rtar=v;S.rsub=S.rsub.filter(k=>v.includes(k.split("|")[0]))}if(id==="sub")S.rsub=v;render()});
   if($("dpdf"))$("dpdf").onclick=()=>descargar("pdf",D);if($("dxls"))$("dxls").onclick=()=>descargar("xlsx",D);if($("dext"))$("dext").onclick=()=>descargarExtras();
   bindNav();
 }
 
 // ---------- Descargas (PDF y Excel) ----------
 const horasDec=m=>Math.round(m/60*100)/100;
-function nombreArchivo(D,ext){const q=D.quien.replace(/[^\wÁÉÍÓÚáéíóúñÑ ]/g,"").trim().replace(/\s+/g,"-");return `Horas-${q}-${S.rmes}.${ext}`}
+function nombreArchivo(D,ext){const q=D.quien.replace(/[^\wÁÉÍÓÚáéíóúñÑ ]/g,"").trim().replace(/\s+/g,"-");const ms=MSEL();return `Horas-${q}-${ms.length>1?ms[0]+"_a_"+ms[ms.length-1]:S.rmes}.${ext}`}
 function filasResumen(D){return D.porEmp.map(e=>[corto(e.n),e.area,fmt(e.tot),horasDec(e.tot),fmt(e.tf),fmt(e.tot-e.tf),e.tot?Math.round(e.tf/e.tot*100)+"%":"–",e.dias,fmt(e.falta),fmt(e.extra)])}
 function filasDetalle(D){return D.f.map(x=>{const d=parse(x.dia);return[pad(d.getDate())+"/"+pad(d.getMonth()+1)+"/"+d.getFullYear(),corto(x.emp),EMP[x.emp].area,x.cliente,x.tarea,x.sub,fmt(x.min),horasDec(x.min),fact(x)?"Sí":"No",x.com]})}
-const filtrosTxt=D=>`${D.quien} · ${cliTxt()} · ${D.que} · ${mesTxt(S.rmes)}`;
+const filtrosTxt=D=>`${D.quien} · ${cliTxt()} · ${D.que} · ${mesesTxt()}`;
 // Excel: ítem por ítem, con las mismas columnas que la plantilla de carga (hoja "Carga"), así se puede volver a importar.
 function armarXlsx(D){
   const varios=new Set(D.f.map(x=>x.emp)).size>1||S.remps.length>1;
@@ -952,10 +964,10 @@ function armarPdf(D){
   let y=66;
   const porT=orden(sum(D.f,x=>x.tarea)),porC=orden(sum(D.f,x=>x.cliente)),porCx=orden(sum(D.f.filter(x=>modeloDe(x.tarea)!=="I"),x=>x.cliente));
   const conAnt=hayAnt(D),mot=motivoDif(D);
-  const hmes=S.remps.reduce((a,n)=>a+netoMesK(S.rmes,n).esperadas,0),dhab=habiles(S.rmes)-Math.min(ferDe(S.rmes),habiles(S.rmes));
+  const MS=MSEL(),hmes=S.remps.reduce((a,n)=>a+netoMeses(MS,n).esperadas,0),dhab=MS.reduce((t,m)=>t+habiles(m)-Math.min(ferDe(m),habiles(m)),0),nfer=MS.reduce((t,m)=>t+ferDe(m),0);
   const cards=[["Horas cargadas",fh(tot)+" h",conAnt?`${MesAnt}: ${fh(totAnt)} h`:`${new Set(D.f.map(x=>x.dia)).size} días con carga`],
     conAnt?["Variación vs. "+mesAnt,(tot>=totAnt?"+":"-")+fh(Math.abs(tot-totAnt))+" h",`${tot>=totAnt?"+":"-"}${Math.abs(Math.round((tot-totAnt)/totAnt*100))}% · por qué:`,mot]
-      :["Horas del mes",fh(hmes)+" h",`${dhab} días hábiles${ferDe(S.rmes)?" · "+ferDe(S.rmes)+(ferDe(S.rmes)===1?" feriado":" feriados"):""}`],
+      :[MS.length>1?"Horas de los meses":"Horas del mes",fh(hmes)+" h",`${dhab} días hábiles${nfer?" · "+nfer+(nfer===1?" feriado":" feriados"):""}`],
     ["Facturable",pct(tf)+"%",`${fh(tf)} h de ${fh(tot)} h`],
     ["Clientes atendidos",String(porC.length),`${porT.length} tareas distintas`]];
   if(varios)cards.push(["Personas",String(emps.length),`${[...new Set(emps.map(e=>EMP[e].area))].length} áreas`]);
@@ -1013,7 +1025,7 @@ function armarPdf(D){
     if(porCx.length)hbars(M+12,y+32,wp-24,porCx.slice(0,filas).map(([n,m])=>({n,min:m,p:pct(m),c:AZ})),150,17);else T("Solo hay horas internas.",M+12,y+44,{s:8,c:MU});
     const x2=M+wp+g;panel(x2,y,wp,hh,"Subtareas con más horas","color de su tarea");
     hbars(x2+12,y+32,wp-24,orden(sum(D.f,x=>x.tarea+"|"+x.sub)).slice(0,filas).map(([k,m])=>{const[t,su]=k.split("|");return{n:nombreT(su),min:m,p:pct(m),c:colT(t)}}),150,17);
-    if(!varios){const x4=x2+wp+g,e=D.porEmp[0],n=netoMesK(S.rmes,e.n);panel(x4,y,w3,hh,"Saldo del mes");
+    if(!varios){const x4=x2+wp+g,e=D.porEmp[0],n=netoMeses(MSEL(),e.n);panel(x4,y,w3,hh,MSEL().length>1?"Saldo de los meses":"Saldo del mes");
       [["Horas del mes",fh(n.esperadas)],["Cargadas",fh(n.cargadas)],["Faltan",fh(n.falta)],["Extra",fh(n.extra)]].forEach(([k,v],i)=>{const yy2=y+44+i*22;T(k,x4+14,yy2,{s:8.5,c:MU});T(v+" h",x4+w3-14,yy2,{b:1,s:10,a:"right",c:k==="Faltan"&&n.falta?[214,128,40]:TX})});
       const pc=n.esperadas?Math.min(1,n.cargadas/n.esperadas):0;doc.setFillColor(...LN);doc.roundedRect(x4+14,y+hh-28,w3-28,8,3,3,"F");doc.setFillColor(...AZ);if(pc)doc.roundedRect(x4+14,y+hh-28,(w3-28)*pc,8,3,3,"F")}}
 
