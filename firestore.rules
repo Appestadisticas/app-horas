@@ -1,0 +1,28 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Quién puede entrar: mail confirmado y anotado en config/acceso (o del dominio del estudio).
+    function acceso() { return get(/databases/$(database)/documents/config/acceso).data; }
+    function mail() { return request.auth.token.email.lower(); }
+    function logueado() { return request.auth != null && request.auth.token.email_verified == true; }
+    function permitido() {
+      return logueado() && (mail().matches('.*@estudioborrione[.]com[.]ar$')
+        || mail() in acceso().get('permitidos', []) || esAdmin());
+    }
+    function esAdmin() {
+      return logueado() && (mail() in acceso().get('owners', []) || mail() in acceso().get('admins', []));
+    }
+
+    // La lista de acceso solo la cambian los dueños (o desde la consola de Firebase).
+    match /config/acceso { allow read: if permitido(); allow write: if logueado() && mail() in acceso().get('owners', []); }
+    // Configuración: catálogo, feriados, empleados, avisos, backup. Leen todos, cambian los admins.
+    match /config/{id} { allow read: if permitido(); allow write: if esAdmin(); }
+    // Cargas de horas, pedidos, licencias y cierres.
+    match /regs/{id} { allow read, write: if permitido(); }
+    match /auts/{id} { allow read, write: if permitido(); }
+    match /lics/{id} { allow read, write: if permitido(); }
+    match /cierres/{id} { allow read, write: if permitido(); }
+    // Perfil mínimo (mail) para que Administración vea quién pide vincularse.
+    match /perfiles/{uid} { allow read: if permitido(); allow write: if logueado() && request.auth.uid == uid; }
+  }
+}
