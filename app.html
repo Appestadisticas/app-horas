@@ -197,7 +197,9 @@ button{cursor:pointer}
 .picker summary::after{content:"▾";color:var(--muted)}
 .picker[open] summary{border-bottom:1px solid var(--line)}
 .pk{padding:8px 12px 12px;display:flex;flex-direction:column;gap:10px;max-height:340px;overflow:auto}
-.pkbar{display:flex;gap:14px}
+.pkbar{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.pkq{flex:1;min-width:140px;border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:inherit;font-size:13px}
+.pkl{display:flex;flex-direction:column;gap:4px}
 .grp{border:0;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:4px 10px}
 .grp legend{font-weight:600;font-size:13px;padding:0;margin-bottom:4px}
 .emp{font-size:13px;display:flex;gap:6px;align-items:center;min-width:0}
@@ -378,7 +380,7 @@ const rid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).sli
 const CLI_EB="ESTUDIO BORRIONE";
 
 const HOY=iso(new Date());
-let S={sel:HOY,regs:[],view:"cargar",rmes:HOY.slice(0,7),rcli:"",rtar:"",rsub:"",rfac:"",viewer:ME,remps:[ME],pmes:HOY.slice(0,7),auts:[],lics:[],cierres:[],ferMes:{},ferDias:{},sem:0,cat:catInicial(),catVer:CAT_VER,cv:"cli",av:"usuarios"};
+let S={sel:HOY,regs:[],view:"cargar",rmes:HOY.slice(0,7),rcli:[],rtar:[],rsub:[],rfac:"",viewer:ME,remps:[ME],pmes:HOY.slice(0,7),auts:[],lics:[],cierres:[],ferMes:{},ferDias:{},sem:0,cat:catInicial(),catVer:CAT_VER,cv:"cli",av:"usuarios"};
 // Subtareas que la app necesita en INTERNO (licencias y la de IA).
 function normalizarCat(){const t=S.cat.serv.find(x=>x.n==="INTERNO");if(!t)return;for(const n of["IT - IA Y AUTOMATIZACIONES","LICENCIA POR MATERNIDAD"])if(!t.sub.some(y=>y.n===n))t.sub.push({n,act:true});
   S.cat.cli.forEach(c=>{delete c.s})}
@@ -683,13 +685,15 @@ function renderInicio(){
     ${VEN_BACKUP.includes(ME)&&DB&&BACKUP.descargado!==HOY&&!bkLocal?`<div class="alert">El backup de hoy todavía no se bajó. <button type="button" class="lnk" id="bkHoy">Bajar “${nombreBackup()}”</button></div>`:""}
     ${verAvisos(ME)&&!noLaborable(HOY)&&horaAvisos()&&!avisosHoyHechos()?`<div class="alert">Todavía no se mandaron los avisos de hoy (${listaAvisos().sin.length} sin cargar). <button type="button" class="lnk" id="avHoy">Mandar avisos de hoy</button></div>`:""}
     <div class="igrid">
+      <div style="display:flex;flex-direction:column;gap:18px;min-width:0">
       ${areas.length>1?`<section class="bal"><h2>Por área</h2><div class="hbars">${areas.map(x=>`<div class="hb"><div class="hl"><span>${x.a}</span><span class="muted">${x.n} personas · ${fmt(x.c)} h</span></div><div class="ht"><span class="${x.p<80?"":""}" style="width:${x.p}%;${x.p<80?"background:var(--warn)":""}"></span></div><div class="num">${x.p}%</div></div>`).join("")}</div></section>`:""}
+      ${ad?`<section class="bal"><div class="row"><h2>Pedidos pendientes</h2><button type="button" class="del" data-go="pedidos">Abrir Pedidos</button></div>
+        ${pend.length?`<div class="list">${pend.slice(0,6).map(a=>`<div class="item"><div class="t">${esc(corto(a.emp||""))||"—"}</div><div class="hrs"><span class="pill nf">${TIPO[a.tipo]||esc(a.tipo||"")}</span></div><div class="s">${a.dia?fechaCorta(a.dia)+" · ":""}${esc(a.tipo==="cliente"?a.cli:a.tipo==="actividad"?a.tarea+" · "+a.sub:a.motivo||a.reg||"")}</div></div>`).join("")}</div>`:`<div class="empty">No hay pedidos pendientes.</div>`}</section>`:""}
+      </div>
       <section class="bal"><div class="row"><h2>Necesitan cargar</h2>${ad?`<button type="button" class="del" data-go="avisos">Ver todos</button>`:""}</div>
         ${sc.length?`<div class="list">${sc.slice(0,8).map(x=>`<div class="item"><div class="t">${esc(corto(x.e.nombre))}</div><div class="hrs"><span class="num warnc">${x.ds.length} días</span></div>
           <div class="s">${esc(x.e.area)} · desde el ${fechaCorta(x.ds[0])}</div>${verAvisos(ME)?`<div class="hrs"><button class="del" data-cp="${esc(x.e.nombre)}">Copiar aviso</button></div>`:""}</div>`).join("")}</div>`:`<div class="empty">Todos al día: nadie tiene 3 días hábiles seguidos sin cargar.</div>`}</section>
       ${areas.length<=1?`<section class="bal"><h2>Tu equipo</h2><div class="hbars">${fil.sort((a,b)=>a.pct-b.pct).map(x=>`<div class="hb"><div class="hl"><span>${esc(corto(x.e.nombre))}</span><span class="muted">${fmt(x.car)} de ${fmt(x.esp)} h</span></div><div class="ht"><span style="width:${x.pct}%;${x.pct<80?"background:var(--warn)":""}"></span></div><div class="num">${x.pct}%</div></div>`).join("")}</div></section>`:""}
-      ${ad?`<section class="bal"><div class="row"><h2>Pedidos pendientes</h2><button type="button" class="del" data-go="pedidos">Abrir Pedidos</button></div>
-        ${pend.length?`<div class="list">${pend.slice(0,6).map(a=>`<div class="item"><div class="t">${esc(corto(a.emp||""))||"—"}</div><div class="hrs"><span class="pill nf">${TIPO[a.tipo]||esc(a.tipo||"")}</span></div><div class="s">${a.dia?fechaCorta(a.dia)+" · ":""}${esc(a.tipo==="cliente"?a.cli:a.tipo==="actividad"?a.tarea+" · "+a.sub:a.motivo||a.reg||"")}</div></div>`).join("")}</div>`:`<div class="empty">No hay pedidos pendientes.</div>`}</section>`:""}
     </div>`;
   bindYo();bindNav();
   const $=id=>document.getElementById(id);if($("bkHoy"))$("bkHoy").onclick=bajarBackup;if($("avHoy"))$("avHoy").onclick=mandarAvisos;
@@ -713,7 +717,7 @@ const hayAnt=D=>prevMes(S.rmes)>=MES_BASE&&D.ant.length>0;
 function motivoDif(D){
   if(!hayAnt(D))return null;
   const mes=S.rmes,pm=prevMes(mes),emps=S.remps;const sg=m=>(m>0?"+":"-")+fmt(Math.abs(m));const out=[];
-  if(!(S.rcli||S.rtar||S.rsub||S.rfac)){
+  if(!conFiltro()){
     const dh=m=>{const h=habiles(m);return h-Math.min(ferDe(m),h)};const dd=dh(mes)-dh(pm);
     if(dd){const J=emps.reduce((a,n)=>a+EMP[n].jor,0);out.push({m:dd*J,t:`${Math.abs(dd)} ${Math.abs(dd)===1?"día hábil":"días hábiles"} ${dd>0?"más":"menos"} (${sg(dd*J)} h)`})}
     let ex=0,exA=0,fa=0,faA=0;for(const n of emps){const a=netoMesK(mes,n),b=netoMesK(pm,n);ex+=a.extra;exA+=b.extra;fa+=a.falta;faA+=b.falta}
@@ -730,6 +734,23 @@ function motivoDif(D){
 }
 function mesTxt(k){const[y,m]=k.split("-").map(Number);return MESES[m-1]+" "+y}
 const prevMes=k=>{const[y,m]=k.split("-").map(Number);const d=new Date(y,m-2,1);return d.getFullYear()+"-"+pad(d.getMonth()+1)};
+// Filtros de reportes con varias opciones: listas vacías = sin filtro. Subtareas como "tarea|subtarea".
+const aLista=v=>Array.isArray(v)?v:(v?[v]:[]);
+const conFiltro=()=>S.rcli.length||S.rtar.length||S.rsub.length;
+const cliTxt=()=>!S.rcli.length?"Todos los clientes":S.rcli.length===1?S.rcli[0]:S.rcli.length+" clientes";
+const queTxt=()=>S.rsub.length?(S.rsub.length===1?S.rsub[0].split("|")[1]:S.rsub.length+" subtareas"):S.rtar.length?(S.rtar.length===1?S.rtar[0]:S.rtar.length+" tareas"):"todas las tareas";
+// Selector con tildes, igual al de empleados. items: [{v,t}]. Sin nada tildado = todos.
+function multiPick(id,label,items,sel,todos,buscar,disabled){
+  const n=sel.length;const res=!n?todos:n===1?(items.find(i=>i.v===sel[0])||{t:sel[0]}).t:n+" elegidos";
+  return `<div class="field wide"><span class="lbl">${label}</span><details class="picker" data-pk="${id}" ${(S.pkOpen||{})[id]&&!disabled?"open":""} ${disabled?'style="opacity:.55;pointer-events:none"':""}><summary><span>${esc(res)}</span><span class="muted">${n?n+" de "+items.length:"todos"}</span></summary>
+    <div class="pk"><div class="pkbar"><button type="button" class="del" data-pkall="${id}">Todos</button>${buscar?`<input type="search" class="pkq" data-pkq="${id}" placeholder="Buscar…">`:""}</div>
+    <div class="pkl">${items.map(i=>`<label class="emp" data-pkt="${esc(norm(i.t))}"><input type="checkbox" data-pkc="${id}" value="${esc(i.v)}" ${sel.includes(i.v)?"checked":""}> ${esc(i.t)}</label>`).join("")}</div></div></details></div>`}
+function bindPicks(set){
+  app.querySelectorAll("[data-pk]").forEach(d=>d.ontoggle=()=>{S.pkOpen=Object.assign({},S.pkOpen,{[d.dataset.pk]:d.open})});
+  app.querySelectorAll("[data-pkall]").forEach(b=>b.onclick=()=>set(b.dataset.pkall,[]));
+  app.querySelectorAll("[data-pkq]").forEach(q=>q.oninput=()=>{const t=norm(q.value);q.closest(".pk").querySelectorAll("[data-pkt]").forEach(l=>l.hidden=!!t&&!l.dataset.pkt.includes(t))});
+  app.querySelectorAll("[data-pkc]").forEach(c=>c.onchange=()=>{const id=c.dataset.pkc;const v=[...app.querySelectorAll(`[data-pkc="${id}"]:checked`)].map(x=>x.value);set(id,v)});
+}
 
 // Arma los datos del reporte con los filtros actuales; lo usan la pantalla y las descargas.
 function datosReporte(){
@@ -743,8 +764,8 @@ function datosReporte(){
   if(!meses.includes(S.rmes))S.rmes=HOY.slice(0,7);
   const areasSel=[...new Set(S.remps.map(n=>EMP[n].area))];
   const cat={};S.cat.serv.slice().sort(porNombre).forEach(x=>cat[x.n]=x.sub.map(y=>y.n));
-  if(S.rtar&&!cat[S.rtar]){S.rtar="";S.rsub=""}
-  const pasa=(x,mes)=>sel.has(x.emp)&&x.dia.slice(0,7)===mes&&(!S.rcli||x.cliente===S.rcli)&&(!S.rtar||x.tarea===S.rtar)&&(!S.rsub||x.sub===S.rsub)&&(!S.rfac||(S.rfac==="si")===fact(x));
+  S.rcli=aLista(S.rcli);S.rtar=aLista(S.rtar).filter(t=>cat[t]);S.rsub=aLista(S.rsub).filter(k=>S.rtar.includes(k.split("|")[0]));S.rfac="";
+  const pasa=(x,mes)=>sel.has(x.emp)&&x.dia.slice(0,7)===mes&&(!S.rcli.length||S.rcli.includes(x.cliente))&&(!S.rtar.length||S.rtar.includes(x.tarea))&&(!S.rsub.length||S.rsub.includes(x.tarea+"|"+x.sub));
   const f=S.regs.filter(x=>pasa(x,S.rmes)).sort((a,b)=>a.dia<b.dia?-1:a.dia>b.dia?1:a.emp<b.emp?-1:1);
   const ant=S.regs.filter(x=>pasa(x,prevMes(S.rmes)));
   const [yy,mm]=S.rmes.split("-").map(Number);const dim=new Date(yy,mm,0).getDate();
@@ -753,7 +774,7 @@ function datosReporte(){
     const neto=netoMesK(S.rmes,n);const esp=espHasta(S.rmes,n);
     return{n,area:EMP[n].area,tot,tf,dias:new Set(xs.map(x=>x.dia)).size,inc,falta:neto.falta,extra:neto.extra,car:neto.cargadas,esp,pct:esp?Math.min(100,Math.round(neto.cargadas/esp*100)):null}}).sort((a,b)=>AREAS.indexOf(a.area)-AREAS.indexOf(b.area)||a.n.localeCompare(b.n));
   const quien=S.remps.length===1?corto(S.remps[0]):S.remps.length===vis.length&&vis.length>1?(S.rarea?"Toda el área "+S.rarea:"Todo el estudio"):S.remps.length+" empleados";
-  return{vis:visE,areasVis,meses,cat,f,ant,yy,mm,dim,porEmp,quien,que:S.rsub?S.rsub:S.rtar?S.rtar:"todas las tareas"};
+  return{vis:visE,areasVis,meses,cat,f,ant,yy,mm,dim,porEmp,quien,que:queTxt()};
 }
 
 function renderReportes(){
@@ -761,7 +782,7 @@ function renderReportes(){
   if(!REAL||!esAdmin(REAL))S.viewer=ME;let D=datosReporte();
   // Empleado: solo ve lo suyo, con filtros de mes y cliente (sus clientes habilitados o con horas).
   const soloYo=D.vis.length===1;
-  if(soloYo&&(S.rtar||S.rsub||S.rfac)){S.rtar="";S.rsub="";S.rfac="";D=datosReporte()}
+  if(soloYo&&(S.rtar.length||S.rsub.length)){S.rtar=[];S.rsub=[];D=datosReporte()}
   const{f,yy,mm,dim}=D;
   const sum=a=>a.reduce((t,x)=>t+x.min,0);
   const tot=sum(f);const ant=sum(D.ant);const tf=sum(f.filter(fact));const pf=tot?Math.round(tf/tot*100):0;
@@ -777,14 +798,14 @@ function renderReportes(){
     if(we)svg+=`<rect x="${x-3}" y="10" width="16" height="${ch}" class="we"/>`;
     if(v)svg+=`<rect x="${x}" y="${y(v)}" width="10" height="${10+ch-y(v)}" rx="2" class="col"><title>${i}/${mm}: ${fmt(v)} h</title></rect>`;
     if(i===1||i%5===0)svg+=`<text x="${x+5}" y="${H-6}" text-anchor="middle" class="ax">${i}</text>`}
-  if(uno&&!S.rtar&&!S.rfac){const J=EMP[uno].jor;svg+=`<line x1="${l}" x2="${W}" y1="${y(J)}" y2="${y(J)}" class="ref"/><text x="${W-2}" y="${y(J)-4}" text-anchor="end" class="ax">jornada ${J/60} h</text>`}
+  if(uno&&!S.rtar.length){const J=EMP[uno].jor;svg+=`<line x1="${l}" x2="${W}" y1="${y(J)}" y2="${y(J)}" class="ref"/><text x="${W-2}" y="${y(J)-4}" text-anchor="end" class="ax">jornada ${J/60} h</text>`}
   svg+=`</svg>`;
   // por subtarea
   const porSub={};f.forEach(x=>{const k=x.tarea+"|"+x.sub;porSub[k]=(porSub[k]||0)+x.min});
   const subs=Object.entries(porSub).sort((a,b2)=>b2[1]-a[1]);const ms=subs.length?subs[0][1]:1;
   const filas=subs.slice(0,12).map(([k,v])=>{const[t,s]=k.split("|");const fa=fact({tarea:t});return `<div class="hb"><div class="hl"><span>${esc(s)}</span><span class="muted">${esc(t)} · ${fa?"facturable":"no facturable"}</span></div><div class="ht"><span class="${fa?"":"nfb"}" style="width:${v/ms*100}%"></span></div><div class="num">${fmt(v)}</div></div>`}).join("");
-  const tareaOpts=`<option value="">Todas</option>`+Object.keys(D.cat).map(t=>`<option ${t===S.rtar?"selected":""}>${esc(t)}</option>`).join("");
-  const subOpts=`<option value="">Todas</option>`+(S.rtar?D.cat[S.rtar]:[]).map(s=>`<option ${s===S.rsub?"selected":""}>${esc(s)}</option>`).join("");
+  const tarItems=Object.keys(D.cat).map(t=>({v:t,t}));
+  const subItems=S.rtar.flatMap(t=>D.cat[t].map(su=>({v:t+"|"+su,t:S.rtar.length>1?su+" · "+t:su})));
   const dif=tot-ant;
   // selector de empleados, agrupado por área
   const grupos=AREAS.map(a=>{const es=D.vis.filter(e=>e.area===a);if(!es.length)return "";
@@ -803,8 +824,8 @@ function renderReportes(){
   const porCli={};f.forEach(x=>porCli[x.cliente]=(porCli[x.cliente]||0)+x.min);const clis=Object.entries(porCli).sort((a,b2)=>b2[1]-a[1]);const mc=clis.length?clis[0][1]:1;
   const filasCli=clis.slice(0,S.cliTodos?999:10).map(([c,v])=>`<div class="hb"><div class="hl"><span>${esc(c)}</span><span class="muted">${tot?Math.round(v/tot*100):0}% de las horas</span></div><div class="ht"><span style="width:${v/mc*100}%"></span></div><div class="num">${fmt(v)}</div></div>`).join("");
   const cliOpts=soloYo?[...new Set(cliActivos(D.vis[0].nombre).concat(S.regs.filter(x=>x.emp===D.vis[0].nombre).map(x=>x.cliente)))].sort((a,b2)=>a.localeCompare(b2,"es")):S.cat.cli.slice().sort(porNombre).map(c=>c.n);
-  if(S.rcli&&!cliOpts.includes(S.rcli))cliOpts.push(S.rcli);
-  const resumenF=[D.quien,S.rcli||"Todos los clientes",S.rtar?D.que:"",S.rfac?(S.rfac==="si"?"Facturable":"No facturable"):"",mesTxt(S.rmes)].filter(Boolean).join(" · ");
+  S.rcli.forEach(c=>{if(!cliOpts.includes(c))cliOpts.push(c)});const cliItems=cliOpts.map(c=>({v:c,t:c}));
+  const resumenF=[D.quien,cliTxt(),S.rtar.length?D.que:"",mesTxt(S.rmes)].filter(Boolean).join(" · ");
   const ancho=window.matchMedia&&window.matchMedia("(min-width:1000px)").matches;
   const inc1=uno?D.porEmp[0].inc:[];
   app.innerHTML=`
@@ -814,21 +835,21 @@ function renderReportes(){
     <div class="rgrid"><aside class="side">
     ${soloYo?`<section class="filters" aria-label="Filtros">
       <div class="field"><label for="rmes">Mes</label><select id="rmes">${D.meses.map(k=>`<option value="${k}" ${k===S.rmes?"selected":""}>${mesTxt(k)}</option>`).join("")}</select></div>
-      <div class="field"><label for="rcli">Cliente</label><select id="rcli"><option value="">Todos</option>${cliOpts.map(c=>`<option ${c===S.rcli?"selected":""}>${esc(c)}</option>`).join("")}</select></div>
+      ${multiPick("cli","Cliente",cliItems,S.rcli,"Todos los clientes",true)}
     </section>`:`<details class="fbox" ${S.fOpen||ancho?"open":""}><summary><span>Filtros</span><span class="muted">${esc(resumenF)}</span></summary><section class="filters" aria-label="Filtros">
       <div class="field wide"><span class="lbl">Empleados${S.rarea?" de "+S.rarea:""}</span>
         <details class="picker" ${S.pickOpen?"open":""}><summary><span>${D.quien}</span><span class="muted">${S.remps.length} de ${D.vis.length}</span></summary>
           <div class="pk"><div class="pkbar"><button type="button" class="del" id="ptodos">Todos</button>${D.vis.some(e=>e.nombre===S.viewer)?`<button type="button" class="del" id="pninguno">Solo yo</button>`:""}</div>${grupos}</div></details>
       </div>
-      <div class="field"><label for="rcli">Cliente</label><select id="rcli"><option value="">Todos</option>${cliOpts.map(c=>`<option ${c===S.rcli?"selected":""}>${esc(c)}</option>`).join("")}</select></div>
+      ${multiPick("cli","Cliente",cliItems,S.rcli,"Todos los clientes",true)}
       <div class="field"><label for="rmes">Mes</label><select id="rmes">${D.meses.map(k=>`<option value="${k}" ${k===S.rmes?"selected":""}>${mesTxt(k)}</option>`).join("")}</select></div>
-      <div class="field"><label for="rtar">Tarea</label><select id="rtar">${tareaOpts}</select></div>
-      <div class="field wide"><label for="rsub">Subtarea</label><select id="rsub" ${S.rtar?"":"disabled"}>${subOpts}</select></div>
+      ${multiPick("tar","Tarea",tarItems,S.rtar,"Todas las tareas",false)}
+      ${multiPick("sub","Subtarea"+(S.rtar.length?"":" (elegí primero una tarea)"),subItems,S.rsub,"Todas las subtareas",subItems.length>12,!S.rtar.length)}
     </section></details>`}
     <div class="dl">${puedeDescargar(S.viewer)?`<button class="btn ghost" id="dpdf">Descargar PDF</button>`:""}<button class="btn ghost" id="dxls">Descargar Excel</button>${puedeDescargar(S.viewer)?`<button class="btn ghost" id="dext">Horas extra (Excel)</button>`:""}</div><div class="err" id="derr" hidden></div>
     </aside><div class="main">
     <section class="bal">
-      <div class="tag">${D.quien} · ${S.rcli||"Todos los clientes"} · ${D.que} · ${mesTxt(S.rmes)}</div>
+      <div class="tag">${esc(D.quien+" · "+cliTxt()+" · "+D.que+" · "+mesTxt(S.rmes))}</div>
       <div class="big">${fmt(tot)} <span class="muted" style="font-size:16px">h</span></div>
       <div class="stats">
         <div class="stat"><span class="tag">Días con carga</span><span class="num">${nd}</span></div>
@@ -844,13 +865,12 @@ function renderReportes(){
     </section>`:""}
     ${S.remps.length>1?`<section class="bal"><h2>Por empleado</h2><div class="hint">“% al día”: horas cargadas contra las que correspondían hasta ayer. Tocá un título para ordenar.</div>
       <div style="overflow-x:auto"><table class="tbl"><thead><tr>${th("n","Empleado")}${th("tot","Horas")}${th("pct","% al día")}${th("pf","Fact.")}${th("falta","Faltan")}${th("extra","Extra")}</tr></thead><tbody>${tablaEmp}</tbody></table></div></section>`:""}
-    ${!S.rcli&&clis.length?`<section class="bal"><h2>Horas por cliente</h2><div class="hbars">${filasCli}</div>${clis.length>10?`<button type="button" class="del" id="clit" style="align-self:flex-start">${S.cliTodos?"Ver menos":"Ver los "+clis.length+" clientes"}</button>`:""}</section>`:""}
+    ${S.rcli.length!==1&&clis.length?`<section class="bal"><h2>Horas por cliente</h2><div class="hbars">${filasCli}</div>${clis.length>10?`<button type="button" class="del" id="clit" style="align-self:flex-start">${S.cliTodos?"Ver menos":"Ver los "+clis.length+" clientes"}</button>`:""}</section>`:""}
     <section class="bal"><h2>Horas por día</h2><div class="chart">${tot?svg:`<div class="empty">No hay horas cargadas con estos filtros.</div>`}</div></section>
-    ${subs.length>1||!S.rsub?`<section class="bal"><h2>Horas por subtarea</h2><div class="hbars">${filas||`<div class="empty">Sin datos.</div>`}</div></section>`:""}
+    ${subs.length>1||S.rsub.length!==1?`<section class="bal"><h2>Horas por subtarea</h2><div class="hbars">${filas||`<div class="empty">Sin datos.</div>`}</div></section>`:""}
     </div></div>`;
   const $=id=>document.getElementById(id);
-  if($("rarea"))$("rarea").onchange=()=>{S.rarea=$("rarea").value;S.remps=[];S.rtar="";S.rsub="";render()};
-  if($("vc"))$("vc").onchange=()=>{S.viewer=$("vc").value;S.rarea="";S.remps=visiblesRep(S.viewer).map(e=>e.nombre);S.rtar="";S.rsub="";render()};
+  if($("vc"))$("vc").onchange=()=>{S.viewer=$("vc").value;S.rarea="";S.remps=visiblesRep(S.viewer).map(e=>e.nombre);S.rtar=[];S.rsub=[];render()};
   const pk=app.querySelector(".picker");if(pk)pk.ontoggle=()=>{S.pickOpen=pk.open};
   const fb=app.querySelector(".fbox");if(fb)fb.ontoggle=()=>{if(!ancho)S.fOpen=fb.open};
   app.querySelectorAll("[data-so]").forEach(b=>b.onclick=()=>{const k=b.dataset.so;if(S.rsort===k)S.rdir=-(S.rdir||1);else{S.rsort=k;S.rdir=k==="n"?1:-1}render()});
@@ -861,10 +881,7 @@ function renderReportes(){
   if($("ptodos"))$("ptodos").onclick=()=>setEmps(D.vis.map(e=>e.nombre));
   if($("pninguno"))$("pninguno").onclick=()=>setEmps([D.vis.some(e=>e.nombre===S.viewer)?S.viewer:D.vis[0].nombre]);
   $("rmes").onchange=()=>{S.rmes=$("rmes").value;render()};
-  $("rcli").onchange=()=>{S.rcli=$("rcli").value;render()};
-  if($("rfac"))$("rfac").onchange=()=>{S.rfac=$("rfac").value;render()};
-  if($("rtar"))$("rtar").onchange=()=>{S.rtar=$("rtar").value;S.rsub="";render()};
-  if($("rsub"))$("rsub").onchange=()=>{S.rsub=$("rsub").value;render()};
+  bindPicks((id,v)=>{if(id==="cli")S.rcli=v;if(id==="tar"){S.rtar=v;S.rsub=S.rsub.filter(k=>v.includes(k.split("|")[0]))}if(id==="sub")S.rsub=v;render()});
   if($("dpdf"))$("dpdf").onclick=()=>descargar("pdf",D);if($("dxls"))$("dxls").onclick=()=>descargar("xlsx",D);if($("dext"))$("dext").onclick=()=>descargarExtras();
   bindNav();
 }
@@ -874,7 +891,7 @@ const horasDec=m=>Math.round(m/60*100)/100;
 function nombreArchivo(D,ext){const q=D.quien.replace(/[^\wÁÉÍÓÚáéíóúñÑ ]/g,"").trim().replace(/\s+/g,"-");return `Horas-${q}-${S.rmes}.${ext}`}
 function filasResumen(D){return D.porEmp.map(e=>[corto(e.n),e.area,fmt(e.tot),horasDec(e.tot),fmt(e.tf),fmt(e.tot-e.tf),e.tot?Math.round(e.tf/e.tot*100)+"%":"–",e.dias,fmt(e.falta),fmt(e.extra)])}
 function filasDetalle(D){return D.f.map(x=>{const d=parse(x.dia);return[pad(d.getDate())+"/"+pad(d.getMonth()+1)+"/"+d.getFullYear(),corto(x.emp),EMP[x.emp].area,x.cliente,x.tarea,x.sub,fmt(x.min),horasDec(x.min),fact(x)?"Sí":"No",x.com]})}
-const filtrosTxt=D=>`${D.quien} · ${S.rcli||"Todos los clientes"} · ${D.que}${S.rfac?" · "+(S.rfac==="si"?"Solo facturable":"Solo no facturable"):""} · ${mesTxt(S.rmes)}`;
+const filtrosTxt=D=>`${D.quien} · ${cliTxt()} · ${D.que} · ${mesTxt(S.rmes)}`;
 // Excel: ítem por ítem, con las mismas columnas que la plantilla de carga (hoja "Carga"), así se puede volver a importar.
 function armarXlsx(D){
   const varios=new Set(D.f.map(x=>x.emp)).size>1||S.remps.length>1;
