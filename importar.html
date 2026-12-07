@@ -1,30 +1,42 @@
 <!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Importar datos - App de horas</title>
+<title>Administración - App de horas</title>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="config.js"></script>
-<style>body{font-family:system-ui,sans-serif;max-width:640px;margin:40px auto;padding:0 16px;color:#222}button{font:inherit;padding:10px 14px;border-radius:8px;border:0;background:#1f4e79;color:#fff;cursor:pointer}pre{background:#f4f4f4;padding:12px;border-radius:8px;white-space:pre-wrap;max-height:300px;overflow:auto}</style>
+<style>body{font-family:system-ui,sans-serif;max-width:640px;margin:40px auto;padding:0 16px;color:#222}section{border:1px solid #ddd;border-radius:10px;padding:16px;margin:16px 0}button{font:inherit;padding:10px 14px;border-radius:8px;border:0;background:#1f4e79;color:#fff;cursor:pointer}textarea{width:100%;box-sizing:border-box;font:inherit;min-height:90px}pre{background:#f4f4f4;padding:12px;border-radius:8px;white-space:pre-wrap;max-height:300px;overflow:auto}</style>
 </head><body>
-<h1>Importar datos de la app anterior</h1>
-<p>Solo para el administrador, una vez. Primero entrá a la app con tu mail (en otra pestaña) y después volvé acá.</p>
+<h1>Administración de la app de horas</h1>
 <p id="who">Revisando sesión…</p>
-<p><input type="file" id="f" accept=".json"></p>
-<p><button id="go" disabled>Importar</button></p>
+<section id="s0" hidden><h2>1. Quedar como dueño</h2><p>Todavía no hay dueño. Tocá el botón y tu mail queda como dueño de la app.</p><button id="duen">Hacerme dueño</button></section>
+<section id="s1" hidden><h2>Administradores</h2><p>Un mail por línea. Pueden aprobar pedidos y cambiar la configuración.</p><textarea id="adm"></textarea>
+<p>Mails de afuera del estudio que pueden entrar (uno por línea):</p><textarea id="perm"></textarea><p><button id="gadm">Guardar</button></p></section>
+<section id="s2" hidden><h2>Importar datos de la app anterior</h2><p>Una sola vez. Elegí el archivo .json que te paso.</p><p><input type="file" id="f" accept=".json"></p><button id="go">Importar</button></section>
 <pre id="log"></pre>
 <script>
-const log=t=>{document.getElementById("log").textContent+=t+"\n"};
+const log=t=>{document.getElementById("log").textContent+=t+"\n"};const $=id=>document.getElementById(id);
 firebase.initializeApp(window.FB_CONFIG);const auth=firebase.auth(),fs=firebase.firestore();
-auth.onAuthStateChanged(u=>{document.getElementById("who").textContent=u?"Sesión: "+u.email:"No hay sesión. Entrá primero a la app.";document.getElementById("go").disabled=!u});
-document.getElementById("go").onclick=async()=>{
-  const f=document.getElementById("f").files[0];if(!f)return log("Elegí el archivo .json");
+const lista=t=>t.split(/[\s,;]+/).map(x=>x.trim().toLowerCase()).filter(Boolean);
+auth.onAuthStateChanged(async u=>{
+  if(!u){$("who").innerHTML='No hay sesión. Entrá primero a <a href="./app.html">la app</a> con tu mail y después volvé acá.';return}
+  $("who").textContent="Sesión: "+u.email;
+  let a;try{a=await fs.doc("config/acceso").get()}catch(e){log("No se pudo leer: "+e.message);return}
+  if(!a.exists){$("s0").hidden=false;return}
+  const d=a.data();const yo=u.email.toLowerCase();
+  if(!(d.owners||[]).includes(yo)){$("who").textContent+=" — no sos dueño, no podés cambiar esto.";return}
+  $("adm").value=(d.admins||[]).join("\n");$("perm").value=(d.permitidos||[]).join("\n");$("s1").hidden=false;$("s2").hidden=false;
+});
+$("duen").onclick=async()=>{try{await fs.doc("config/acceso").set({owners:[auth.currentUser.email.toLowerCase()],admins:[],permitidos:[]});location.reload()}catch(e){log("No se pudo: "+e.message)}};
+$("gadm").onclick=async()=>{try{await fs.doc("config/acceso").update({admins:lista($("adm").value),permitidos:lista($("perm").value)});log("Guardado.")}catch(e){log("No se pudo: "+e.message)}};
+$("go").onclick=async()=>{
+  const f=$("f").files[0];if(!f)return log("Elegí el archivo .json");
   const datos=JSON.parse(await f.text());let n=0;
   for(const [path,body] of Object.entries(datos.docs)){
     let b=body;
     // Los usuarios estaban vinculados a cuentas de claude.ai: se desvinculan para volver a vincular con mail.
     if(path==="config/emps"&&Array.isArray(b.list))b={...b,list:b.list.map(e=>{const x={...e};delete x.uid;return x})};
-    if(path.startsWith("auts/")&&b.tipo==="vincular"&&b.estado==="pend")continue;
-    try{await fs.doc(path).set(b);n++;if(n%20===0)log(n+" documentos…")}catch(e){log("Error en "+path+": "+e.message)}
+    if(path.startsWith("auts/")&&b.tipo==="vincular")continue;
+    try{await fs.doc(path).set(b);n++;if(n%10===0)log(n+" documentos…")}catch(e){log("Error en "+path+": "+e.message)}
   }
   log("Listo: "+n+" documentos importados.");
 };

@@ -14,7 +14,13 @@ service cloud.firestore {
     }
 
     // La lista de acceso solo la cambian los dueños (o desde la consola de Firebase).
-    match /config/acceso { allow read: if permitido(); allow write: if logueado() && mail() in acceso().get('owners', []); }
+    match /config/acceso {
+      allow read: if permitido();
+      // Primera vez: el primero (mail del estudio) que la crea queda como único dueño.
+      allow create: if logueado() && mail().matches('.*@estudioborrione[.]com[.]ar$')
+        && request.resource.data.owners == [mail()];
+      allow update, delete: if logueado() && mail() in acceso().get('owners', []);
+    }
     // Configuración: catálogo, feriados, empleados, avisos, backup. Leen todos, cambian los admins.
     match /config/{id} { allow read: if permitido(); allow write: if esAdmin(); }
     // Cargas de horas, pedidos, licencias y cierres.
