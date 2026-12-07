@@ -1911,7 +1911,10 @@ const APP_VER="v62";const nombreBackupCod=()=>"Back UP codigo "+APP_VER+" dia "+
 async function bajarBackupCod(){
   if(!FUENTE||FUENTE.length<1000)return toast("No se pudo leer el código de la app");
   const dl=window.claude?.use?await window.claude.use("downloads").catch(()=>null):null;if(!dl)return toast("La descarga no está disponible en esta vista");
-  try{await dl.save({filename:nombreBackupCod(),data:new TextEncoder().encode(FUENTE)});toast("Backup del código listo")}
+  // Se meten adentro config.js y fb.js, así el archivo solo alcanza para volver a levantar la app.
+  let html=FUENTE;for(const f of ["config.js","fb.js"]){try{const r=await fetch(f,{cache:"no-store"});if(!r.ok)continue;const t=(await r.text()).replace(/<\/script/gi,"<\\/script");
+    html=html.replace('<script src="'+f+'"><\/script>',()=>"<script>/* "+f+" */\n"+t+"\n<\/script>")}catch(e){}}
+  try{await dl.save({filename:nombreBackupCod(),data:new TextEncoder().encode(html)});toast("Backup del código listo")}
   catch(e){const c=e&&e.code;if(c!=="declined")toast(c==="rate_limited"?"Ya hay una descarga esperando confirmación":"No se pudo bajar el backup del código")}
 }
 function armarBackup(){
