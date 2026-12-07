@@ -4,6 +4,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="config.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>body{font-family:system-ui,sans-serif;max-width:640px;margin:40px auto;padding:0 16px;color:#222}section{border:1px solid #ddd;border-radius:10px;padding:16px;margin:16px 0}button{font:inherit;padding:10px 14px;border-radius:8px;border:0;background:#1f4e79;color:#fff;cursor:pointer}textarea{width:100%;box-sizing:border-box;font:inherit;min-height:90px}pre{background:#f4f4f4;padding:12px;border-radius:8px;white-space:pre-wrap;max-height:300px;overflow:auto}</style>
 </head><body>
 <h1>Administración de la app de horas</h1>
@@ -11,7 +12,7 @@
 <section id="s0" hidden><h2>1. Quedar como dueño</h2><p>Todavía no hay dueño. Tocá el botón y tu mail queda como dueño de la app.</p><button id="duen">Hacerme dueño</button></section>
 <section id="s1" hidden><h2>Administradores</h2><p>Un mail por línea. Pueden aprobar pedidos y cambiar la configuración.</p><textarea id="adm"></textarea>
 <p>Mails de afuera del estudio que pueden entrar (uno por línea):</p><textarea id="perm"></textarea><p><button id="gadm">Guardar</button></p></section>
-<section id="s2" hidden><h2>Importar datos de la app anterior</h2><p>Una sola vez. Elegí el archivo .json que te paso.</p><p><input type="file" id="f" accept=".json"></p><button id="go">Importar</button></section>
+<section id="s2" hidden><h2>Importar datos de la app anterior</h2><p>Una sola vez. Elegí el último backup en Excel bajado de la app anterior ("Back UP dia ….xlsx").</p><p><input type="file" id="f" accept=".xlsx,.json"></p><button id="go">Importar</button></section>
 <pre id="log"></pre>
 <script>
 const log=t=>{document.getElementById("log").textContent+=t+"\n"};const $=id=>document.getElementById(id);
@@ -28,16 +29,40 @@ auth.onAuthStateChanged(async u=>{
 });
 $("duen").onclick=async()=>{try{await fs.doc("config/acceso").set({owners:[auth.currentUser.email.toLowerCase()],admins:[],permitidos:[]});location.reload()}catch(e){log("No se pudo: "+e.message)}};
 $("gadm").onclick=async()=>{try{await fs.doc("config/acceso").update({admins:lista($("adm").value),permitidos:lista($("perm").value)});log("Guardado.")}catch(e){log("No se pudo: "+e.message)}};
+// Lee la hoja "Copia completa" del backup y arma los documentos de la base.
+const norm=t=>String(t).normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase();
+const slug=t=>norm(t).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+async function leer(f){
+  if(f.name.toLowerCase().endsWith(".json"))return JSON.parse(await f.text());
+  const wb=XLSX.read(await f.arrayBuffer());const ws=wb.Sheets["Copia completa"];if(!ws)throw new Error("El Excel no tiene la hoja 'Copia completa'.");
+  const rows=XLSX.utils.sheet_to_json(ws);return JSON.parse(rows.map(r=>r.Datos).join(""));
+}
+function aDocs(d){
+  const out={};
+  if(d.docs)return d.docs;
+  if(Array.isArray(d.regs)){ // formato plano
+    for(const x of d.regs){const mes=x.dia.slice(0,7);const k="regs/"+slug(x.emp)+"__"+mes;const {emp,...r}=x;(out[k]||(out[k]={emp:x.emp,mes,items:[]})).items.push(r)}
+    if(d.cat)out["config/cat"]=d.cat;
+    out["config/fer"]={ferMes:d.ferMes||{},dias:d.ferDias||{}};
+    if(d.emps)out["config/emps"]={list:d.emps};
+    for(const c of ["auts","lics","cierres"])for(const a of (d[c]||[])){const {id,...r}=a;out[c+"/"+id]=r}
+    return out;
+  }
+  for(const c of ["regs","config","auts","lics","cierres"])for(const [id,b] of Object.entries(d[c]||{}))out[c+"/"+id]=b;
+  return out;
+}
 $("go").onclick=async()=>{
-  const f=$("f").files[0];if(!f)return log("Elegí el archivo .json");
-  const datos=JSON.parse(await f.text());let n=0;
-  for(const [path,body] of Object.entries(datos.docs)){
-    let b=body;
+  const f=$("f").files[0];if(!f)return log("Elegí el archivo.");
+  let docs;try{docs=aDocs(await leer(f))}catch(e){return log("No pude leer el archivo: "+e.message)}
+  log("Encontré "+Object.keys(docs).length+" documentos. Importando…");let n=0;
+  for(const [path,body] of Object.entries(docs)){
+    let b=JSON.parse(JSON.stringify(body));
     // Los usuarios estaban vinculados a cuentas de claude.ai: se desvinculan para volver a vincular con mail.
-    if(path==="config/emps"&&Array.isArray(b.list))b={...b,list:b.list.map(e=>{const x={...e};delete x.uid;return x})};
+    if(path==="config/emps"&&Array.isArray(b.list))b.list=b.list.map(e=>{delete e.uid;return e});
     if(path.startsWith("auts/")&&b.tipo==="vincular")continue;
+    if(path==="config/acceso")continue;
     try{await fs.doc(path).set(b);n++;if(n%10===0)log(n+" documentos…")}catch(e){log("Error en "+path+": "+e.message)}
   }
-  log("Listo: "+n+" documentos importados.");
+  log("Listo: "+n+" documentos importados. Abrí la app y revisá.");
 };
 </script></body></html>
