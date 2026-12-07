@@ -382,7 +382,13 @@ const CLI_EB="ESTUDIO BORRIONE";
 const HOY=iso(new Date());
 let S={sel:HOY,regs:[],view:"cargar",rmes:HOY.slice(0,7),rcli:[],rtar:[],rsub:[],rfac:"",viewer:ME,remps:[ME],pmes:HOY.slice(0,7),auts:[],lics:[],cierres:[],ferMes:{},ferDias:{},sem:0,cat:catInicial(),catVer:CAT_VER,cv:"cli",av:"usuarios"};
 // Subtareas que la app necesita en INTERNO (licencias y la de IA).
-function normalizarCat(){const t=S.cat.serv.find(x=>x.n==="INTERNO");if(!t)return;for(const n of["IT - IA Y AUTOMATIZACIONES","LICENCIA POR MATERNIDAD"])if(!t.sub.some(y=>y.n===n))t.sub.push({n,act:true});
+// Banco de horas: las extra que cada uno eligió "Guardar" al cerrar el mes, menos las que ya usó cargando INTERNO › COMPENSATORIO.
+const SUB_COMP="COMPENSATORIO";
+const esComp=x=>x.tarea==="INTERNO"&&x.sub===SUB_COMP;
+function bancoDe(emp=ME,sinId){let g=0,u=0;for(const c of S.cierres)if(c.emp===emp&&c.res==="guarda")g+=c.min||0;for(const x of S.regs)if(x.emp===emp&&esComp(x)&&x.id!==sinId)u+=x.min;return{guardadas:g,usadas:u,saldo:g-u}}
+function bancoTxt(emp=ME){const b=bancoDe(emp);if(!b.guardadas&&!b.usadas)return "";
+  return `<div class="hint">Banco de horas: <b>${fmt(Math.max(0,b.saldo))} h disponibles</b> (guardaste ${fmt(b.guardadas)} h${b.usadas?`, usaste ${fmt(b.usadas)} h`:""}). Para tomártelas, cargá INTERNO › Compensatorio.</div>`}
+function normalizarCat(){const t=S.cat.serv.find(x=>x.n==="INTERNO");if(!t)return;for(const n of["IT - IA Y AUTOMATIZACIONES","LICENCIA POR MATERNIDAD",SUB_COMP])if(!t.sub.some(y=>y.n===n))t.sub.push({n,act:true});
   S.cat.cli.forEach(c=>{delete c.s})}
 normalizarCat();
 
@@ -647,6 +653,7 @@ function render(){
       </div>
       <div class="hint">${p.hab-p.fer} días hábiles${p.fer?` (ya descontados ${p.fer} ${p.fer===1?"feriado":"feriados"})`:""} × ${J/60} h${p.dev?`, más ${fmt(p.dev)} h a devolver de ${mesTxt(mesAnt(mesP))}`:""}.</div>
       ${estadoCierre(mesP)}
+      ${bancoTxt()}
     </section>
     ${cajaCierre(mesP)}
     ${misLicencias()}
@@ -1364,7 +1371,7 @@ function abrir(fecha,ed){
   $("cli").onchange=()=>{const c=$("cli").value;$("ft").hidden=!c;$("fs").hidden=true;$("modh").textContent="";
     const ts=c?servActivos(c):[];$("tar").innerHTML=c?(ts.length?opts(ts,"Elegí una tarea"):`<option value="">Sin actividades</option>`):"";$("tar").disabled=!!c&&!ts.length;
     if(c&&!ts.length)$("modh").innerHTML=`<b style="color:var(--warn)">No tenés actividades asociadas a este cliente.</b> Si tenés que cargarle horas, pedile a Administración que te habilite las tareas.`;};
-  $("sub").onchange=()=>{const k=$("tar").value+"|"+$("sub").value;const d=SUB_DESC[k]||"";$("subh").textContent=d;$("com").placeholder=pideCom($("tar").value,$("sub").value)?"Obligatorio para esta subtarea":"Opcional";const np=!conPeriodo($("tar").value,$("sub").value);$("fp").hidden=np;if(!np){const pv=$("per").value||(typeof ed!=="undefined"&&ed&&ed.per)||"";const ls=periodos();if(pv&&!ls.includes(pv))ls.push(pv);$("per").innerHTML=`<option value="">Elegí el año</option>`+ls.map(y=>`<option ${y===pv?"selected":""}>${y}</option>`).join("")}};
+  $("sub").onchange=()=>{const k=$("tar").value+"|"+$("sub").value;const d=SUB_DESC[k]||"";$("subh").textContent=esComp({tarea:$("tar").value,sub:$("sub").value})?"Horas que te tomás del banco de horas. Tenés "+fmt(Math.max(0,bancoDe(ME,typeof ed!=="undefined"&&ed?ed.id:undefined).saldo))+" h disponibles.":d;$("com").placeholder=pideCom($("tar").value,$("sub").value)?"Obligatorio para esta subtarea":"Opcional";const np=!conPeriodo($("tar").value,$("sub").value);$("fp").hidden=np;if(!np){const pv=$("per").value||(typeof ed!=="undefined"&&ed&&ed.per)||"";const ls=periodos();if(pv&&!ls.includes(pv))ls.push(pv);$("per").innerHTML=`<option value="">Elegí el año</option>`+ls.map(y=>`<option ${y===pv?"selected":""}>${y}</option>`).join("")}};
   $("tar").onchange=()=>{const t=$("tar").value;$("fs").hidden=!t;$("subh").textContent="";$("fp").hidden=true;$("sub").innerHTML=t?opts(servDe(t).sub.filter(y=>y.act).map(y=>y.n),"Elegí una subtarea"):"";
     $("modh").textContent=""};
   $("dia").onchange=upd;$("hor").onchange=upd;upd();
@@ -1373,11 +1380,12 @@ function abrir(fecha,ed){
   $("f").onsubmit=e=>{e.preventDefault();
     const v={emp:ME,cliente:$("cli").value,tarea:$("tar").value,sub:$("sub").value,dia:$("dia").value,min:+$("hor").value||0,com:$("com").value.trim()};if(!$("fp").hidden)v.per=$("per").value;
     const falta=!v.cliente?"Elegí un cliente.":!v.tarea?"Elegí una tarea.":!v.sub?"Elegí una subtarea.":!$("fp").hidden&&!v.per?"Elegí el período (año).":!v.dia?"Elegí el día.":!v.min?"Elegí cuántas horas.":pideCom(v.tarea,v.sub)&&!v.com?"Escribí un comentario: esta subtarea pide aclarar qué se hizo.":"";
+    const bco=esComp(v)?bancoDe(ME,ed&&ed.id):null;const falta2=bco&&v.min>bco.saldo?(bco.saldo>0?"No te alcanza el banco de horas: tenés "+fmt(bco.saldo)+" h guardadas.":"No tenés horas guardadas en el banco de horas."):"";
     if(v.dia&&!puedeCargar(v.dia)){
       if(pendiente(v.dia)){$("err").textContent="Ya hay un pedido para ese día esperando respuesta.";$("err").hidden=false;return}
       S.auts.push({id:rid(),tipo:"dia",emp:ME,dia:v.dia,motivo:v.com,estado:"pend",ts:new Date().toISOString()});
       save();cerrar();render();toast("Pedido enviado a Virginia y Francisco");return}
-    if(falta){$("err").textContent=falta;$("err").hidden=false;return}
+    if(falta||falta2){$("err").textContent=falta||falta2;$("err").hidden=false;return}
     if(ed){const k=S.regs.findIndex(x=>x.id===ed.id);const nv=Object.assign({id:ed.id},ed.origen?{origen:ed.origen}:{},v);if(k>=0)S.regs[k]=nv;else S.regs.push(nv);save();toast("Actividad actualizada");verCargas(v.dia);return}
     S.regs.push(Object.assign({id:Math.random().toString(36).slice(2)},v));S.pmes=v.dia.slice(0,7);save();cerrar();render();toast("Actividad guardada");
   };
@@ -1754,7 +1762,7 @@ function renderAdmin(){
       ${AREAS.map(a=>{const es=EMPLEADOS.filter(e=>e.area===a).sort((x,y)=>x.nombre.localeCompare(y.nombre,"es"));if(!es.length)return "";
         return `<section class="cargado"><h3>${a}</h3><div class="list">${es.map(e=>`<div class="item crow ${e.act!==false?"":"baja"}">
           <div class="t">${esc(corto(e.nombre))}</div><div class="hrs"><span class="pill ${e.uid?"f":"nf"}">${e.uid?"Vinculado":"Sin vincular"}</span></div>
-          <div class="s">${ROL_TXT[e.rol]} · ${e.jor/60} h por día · ${esc(mailDe(e))} · ${resumenBloq(e)}${e.act===false?" · De baja":""}</div>
+          <div class="s">${ROL_TXT[e.rol]} · ${e.jor/60} h por día · ${esc(mailDe(e))} · ${resumenBloq(e)}${(b=>b.guardadas||b.usadas?` · Banco de horas: ${fmt(Math.max(0,b.saldo))} h`:"")(bancoDe(e.nombre))}${e.act===false?" · De baja":""}</div>
           <div class="hrs"><button class="del" data-ue="${esc(e.nombre)}">Editar</button></div></div>`).join("")}</div></section>`}).join("")}
       <div class="hint">“Vinculado” quiere decir que la persona ya entró con su cuenta y Administración confirmó que es ella (desde Pedidos).</div>`;
   }else if(v==="licencias"){
