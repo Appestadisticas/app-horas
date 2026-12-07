@@ -1329,7 +1329,7 @@ function abrir(fecha,ed){
     $("tar").innerHTML=c?opts(servActivos(c),"Elegí una tarea"):"";};
   $("sub").onchange=()=>{const k=$("tar").value+"|"+$("sub").value;const d=SUB_DESC[k]||"";$("subh").textContent=d;$("com").placeholder=pideCom($("tar").value,$("sub").value)?"Obligatorio para esta subtarea":"Opcional";const np=!conPeriodo($("tar").value,$("sub").value);$("fp").hidden=np;if(!np){const pv=$("per").value||(typeof ed!=="undefined"&&ed&&ed.per)||"";const ls=periodos();if(pv&&!ls.includes(pv))ls.push(pv);$("per").innerHTML=`<option value="">Elegí el año</option>`+ls.map(y=>`<option ${y===pv?"selected":""}>${y}</option>`).join("")}};
   $("tar").onchange=()=>{const t=$("tar").value;$("fs").hidden=!t;$("subh").textContent="";$("fp").hidden=true;$("sub").innerHTML=t?opts(servDe(t).sub.filter(y=>y.act).map(y=>y.n),"Elegí una subtarea"):"";
-    $("modh").textContent=t?factTxt({tarea:t}):""};
+    $("modh").textContent=""};
   $("dia").onchange=upd;$("hor").onchange=upd;upd();
   $("cancel").onclick=cerrar;
   scrim.onclick=e=>{if(e.target===scrim)cerrar()};
@@ -1579,7 +1579,7 @@ function verCargas(dia){
       <div class="t">${esc(x.sub)}${x.per?" "+esc(x.per):""}</div>
       <div class="hrs"><span class="num">${fmt(x.min)}</span></div>
       <div class="s">${esc(x.cliente)} · ${esc(x.tarea)}</div>
-      <div class="hrs"><span class="pill ${fact(x)?"f":"nf"}">${fact(x)?"Facturable":"No facturable"}</span></div>
+      <div class="hrs"></div>
       ${x.com?`<div class="c">${esc(x.com)}</div>`:""}
       <div class="meta">${x.origen?`<span class="muted" style="font-size:12px">Desde Excel</span>`:""}${x.lic?`<span class="pill nf">Licencia</span>`:""}${puedeCargar(x.dia)?`<button type="button" class="del" data-ed="${x.id}">Editar</button><button type="button" class="del" data-bo="${x.id}">Borrar</button>`:pendiente(x.dia)?`<span class="muted" style="font-size:12px">Pedido enviado</span>`:x.dia>HOY?"":`<button type="button" class="del" data-pe="${x.id}">Pedir autorización para editar</button>`}</div>
     </div>`;
