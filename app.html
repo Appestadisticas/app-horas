@@ -520,6 +520,8 @@ function netoMesK(mes,emp=ME){
   const ing=ingDe(emp);if(ing&&ing>mes+"-01"){if(ing.slice(0,7)>mes)esperadas=0;else{let n=0;const[y,m]=mes.split("-").map(Number);const fin=new Date(y,m,0).getDate();for(let i=1;i<=fin;i++){const d=mes+"-"+pad(i);if(d>=ing&&!noLaborable(d))n++}esperadas=n*J}}
   const ca=cierreMes(mesAnt(mes),emp),dev=ca&&ca.res==="devolver"?ca.min:0;esperadas+=dev;
   let cargadas=0;for(const x of S.regs)if(x.emp===emp&&x.dia.slice(0,7)===mes)cargadas+=x.min;
+  // Socios: no cargan horas; se toman como completas (nunca les faltan).
+  if(EMP[emp].rol==="socio")cargadas=Math.max(cargadas,esperadas);
   return{hab,fer,dev,esperadas,cargadas,cumplidas:Math.min(cargadas,esperadas),falta:Math.max(0,esperadas-cargadas),extra:Math.max(0,cargadas-esperadas)};
 }
 let memo={};
@@ -541,7 +543,7 @@ function bindYo(){const s=document.getElementById("yo");if(s)s.onchange=()=>{ME=
 const cabecera=(tag,titulo,sub)=>`<div class="top"><div class="who">${logoImg()}<div class="tag">${tag}</div><h1>${titulo}</h1>${sub||""}</div>${MODO==="local"?`<div class="proto">Sin conexión</div>`:""}</div>`;
 // Recordatorio: días hábiles pasados sin nada cargado (últimos 30 días). Se avisa cuando hay 3 o más seguidos.
 const siguienteHabil=d=>{let x=addDays(parse(d),1);while(noLaborable(iso(x)))x=addDays(x,1);return iso(x)};
-function sinCargar(emp){const out=[];for(let i=1;i<=30;i++){const d=iso(addDays(parse(HOY),-i));if(d<MES_BASE+"-01"||antesIngreso(d,emp))break;if(noLaborable(d))continue;if(!totDia(d,emp))out.push(d)}return out.reverse()}
+function sinCargar(emp){const out=[];if(EMP[emp]&&EMP[emp].rol==="socio")return out;for(let i=1;i<=30;i++){const d=iso(addDays(parse(HOY),-i));if(d<MES_BASE+"-01"||antesIngreso(d,emp))break;if(noLaborable(d))continue;if(!totDia(d,emp))out.push(d)}return out.reverse()}
 function racha(ds){let best=0,cur=0,prev=null;for(const d of ds){cur=prev&&siguienteHabil(prev)===d?cur+1:1;best=Math.max(best,cur);prev=d}return best}
 const fechaCorta=d=>{const x=parse(d);return DIAS[(x.getDay()+6)%7]+" "+x.getDate()+"/"+(x.getMonth()+1)};
 function avisoCierre(){
