@@ -480,8 +480,10 @@ const esAdmin=e=>EMP[e].rol==="admin";
 const cierreDe=d=>{const[y,m]=d.split("-").map(Number);return iso(new Date(y,m,DIA_CIERRE))};
 const cerrado=d=>HOY>cierreDe(d);
 const limite=()=>iso(addDays(parse(HOY),-DIAS_ATRAS));
-const habilitado=(d,emp=ME)=>S.auts.some(a=>a.emp===emp&&a.dia===d&&a.estado==="ok");
-const pendiente=(d,emp=ME)=>S.auts.some(a=>a.emp===emp&&a.dia===d&&a.estado==="pend");
+// Un pedido puede ser de un día (dia) o de un período (dia hasta "hasta", inclusive).
+const cubre=(a,d)=>a.dia&&a.dia<=d&&d<=(a.hasta||a.dia);
+const habilitado=(d,emp=ME)=>S.auts.some(a=>a.emp===emp&&cubre(a,d)&&a.estado==="ok");
+const pendiente=(d,emp=ME)=>S.auts.some(a=>a.emp===emp&&cubre(a,d)&&a.estado==="pend");
 // ---- Cierre de mes por persona ----
 // Cada uno cierra su mes cuando termina de cargar. Desde CIERRE_OBLIGA, para cargar un mes nuevo hay que haber cerrado el anterior.
 // Resultado: "ok" (horas completas), "devolver" (debe horas: se suman a las horas del mes siguiente), "cobra" o "guarda" (horas extra).
@@ -1620,7 +1622,7 @@ function renderVincular(){
 const TIPO_P={dia:"Cargar fuera de plazo",editar:"Editar fuera de plazo",cliente:"Alta de cliente",actividad:"Alta de actividad",vincular:"Vincular usuario"};
 function descPedido(a){const d=a.dia?parse(a.dia):null;const f=d?`${d.getDate()} de ${MESES[d.getMonth()]}`:"";
   switch(a.tipo||"dia"){
-    case "dia":return `Pidió cargar el ${f}`;
+    case "dia":{if(a.hasta&&a.hasta!==a.dia){const h=parse(a.hasta);return `Pidió cargar del ${f} al ${h.getDate()} de ${MESES[h.getMonth()]}`}return `Pidió cargar el ${f}`}
     case "editar":return `Pidió editar lo del ${f}${a.reg?": "+esc(a.reg):""}`;
     case "cliente":return `Pidió dar de alta el cliente <b>${esc(a.cli)}</b>${a.grupo?" ("+esc(a.grupo)+")":""}`;
     case "actividad":return `Pidió la subtarea <b>${esc(a.sub)}</b> en la tarea ${esc(a.tarea)}${a.nueva?" (tarea nueva)":""}`;
@@ -1636,7 +1638,9 @@ function renderPedidos(){
       ${acc?`<div class="meta"><button class="btn ghost sm" data-r="${a.id}">Rechazar</button><button class="btn sm" data-ok="${a.id}">Aprobar</button></div>`:""}</div>`;
   app.innerHTML=`${cabecera("Pedidos","Pedidos")}${probarSel()}${nav()}
     <section class="cargado"><h2>Pedir un alta</h2><div class="hint">Los clientes y las actividades los da de alta Administración. Pedilos acá y te avisamos en esta misma pantalla.</div>
-      <div class="dl"><button class="btn ghost" id="pcli">Pedir cliente nuevo</button><button class="btn ghost" id="pact">Pedir actividad nueva</button></div>
+      <div class="dl"><button class="btn ghost" id="pcli">Pedir cliente nuevo</button><button class="btn ghost" id="pact">Pedir actividad nueva</button></div></section>
+    <section class="cargado"><h2>Pedir varios días atrasados</h2><div class="hint">Si te quedaron varios días sin cargar, pedí el período entero de una vez. Cuando Administración lo aprueba, se te habilitan todos esos días.</div>
+      <div class="dl"><button class="btn ghost" id="pper">Pedir un período</button></div>
       <div class="hint">Para cargar o editar un día de hace más de ${DIAS_ATRAS} días, entrá a “Agregar actividad” o “Ver y editar mis cargas” y tocá “Pedir autorización”.</div></section>
     <section class="cargado"><h2>Mis pedidos</h2>${mios.length?`<div class="list">${mios.map(a=>fila(a,false)).join("")}</div>`:`<div class="empty">Todavía no hiciste pedidos.</div>`}</section>
     ${ad?`<section class="cargado"><h2>Para aprobar</h2>${pend.length?`<div class="list">${pend.map(a=>fila(a,true)).join("")}</div>`:`<div class="empty">No hay pedidos pendientes.</div>`}
@@ -1644,7 +1648,7 @@ function renderPedidos(){
     ${hechos.length?`<section class="cargado"><h2>Últimos resueltos</h2><div class="list">${hechos.map(a=>fila(a,false)).join("")}</div></section>`:""}`:""}`;
   bindYo();bindNav();nombresUid();
   const $=id=>document.getElementById(id);
-  $("pcli").onclick=pedirCliente;$("pact").onclick=pedirActividad;
+  $("pcli").onclick=pedirCliente;$("pact").onclick=pedirActividad;$("pper").onclick=pedirPeriodo;
   const set=(id,e)=>{const a=S.auts.find(x=>x.id===id);if(!a)return;
     if(e==="ok"){
       if(a.tipo==="cliente"&&!S.cat.cli.some(c=>norm(c.n)===norm(a.cli)))S.cat.cli.push({n:a.cli,g:a.grupo||"",act:true});
@@ -1660,6 +1664,19 @@ function hoja(titulo,cuerpo,okTxt){scrim.innerHTML=`<form class="sheet" id="f" r
   <div class="actions"><button type="button" class="btn ghost" id="cancel">Cancelar</button><button class="btn" id="ok">${okTxt||"Enviar"}</button></div></form>`;
   scrim.hidden=false;document.getElementById("cancel").onclick=cerrar;scrim.onclick=e=>{if(e.target===scrim)cerrar()};
   const err=m=>{const x=document.getElementById("err");x.textContent=m;x.hidden=false};return err}
+function pedirPeriodo(){
+  const err=hoja("Pedir un período de días",`<div class="field"><label for="pd">Desde</label><input type="date" id="pd" max="${HOY}"></div>
+    <div class="field"><label for="ph">Hasta</label><input type="date" id="ph" max="${HOY}"></div>
+    <div class="field"><label for="pm">Motivo</label><textarea id="pm" rows="2" placeholder="Por qué no pudiste cargar esos días"></textarea></div>`);
+  document.getElementById("f").onsubmit=e=>{e.preventDefault();const g=id=>document.getElementById(id).value.trim();const d=g("pd"),h=g("ph"),m=g("pm");
+    if(!d||!h)return err("Elegí desde y hasta.");if(h<d)return err("La fecha “hasta” tiene que ser igual o posterior a “desde”.");
+    if(h>HOY)return err("No se puede pedir días futuros.");
+    if((parse(h)-parse(d))/864e5>62)return err("El período puede ser de hasta 2 meses. Si necesitás más, hacé dos pedidos.");
+    if(!m)return err("Escribí el motivo.");
+    if(S.auts.some(a=>a.emp===ME&&a.estado==="pend"&&a.dia&&a.dia<=h&&(a.hasta||a.dia)>=d))return err("Ya tenés un pedido esperando respuesta para alguno de esos días.");
+    S.auts.push({id:rid(),tipo:"dia",emp:ME,dia:d,hasta:h,motivo:m,estado:"pend",ts:new Date().toISOString()});
+    save();cerrar();render();toast("Pedido enviado a Virginia y Francisco")};
+  document.getElementById("pd").focus()}
 function pedirCliente(){
   const grupos=[...new Set(S.cat.cli.map(x=>x.g).filter(Boolean))].sort();
   const err=hoja("Pedir cliente nuevo",`<div class="field"><label for="pn">Nombre del cliente</label><input id="pn" autocomplete="off"></div>
