@@ -862,15 +862,14 @@ function renderReportes(){
     <div class="dl">${puedeDescargar(S.viewer)?`<button class="btn ghost" id="dpdf">Descargar PDF</button>`:""}<button class="btn ghost" id="dxls">Descargar Excel</button>${puedeDescargar(S.viewer)?`<button class="btn ghost" id="dext">Horas extra (Excel)</button>`:""}</div><div class="err" id="derr" hidden></div>
     </aside><div class="main">
     <section class="bal">
-      <div class="tag">${esc(D.quien+" · "+cliTxt()+" · "+D.que+" · "+mesesTxt())}</div>
+      ${soloYo?"":`<div class="tag">${esc(D.quien+" · "+cliTxt()+" · "+D.que+" · "+mesesTxt())}</div>`}
       <div class="big">${fmt(tot)} <span class="muted" style="font-size:16px">h</span></div>
       <div class="stats">
         <div class="stat"><span class="tag">Días con carga</span><span class="num">${nd}</span></div>
         ${S.remps.length>1?`<div class="stat"><span class="tag">Promedio por persona</span><span class="num">${fmt(Math.round(tot/S.remps.length/15)*15)}</span></div>`:`<div class="stat"><span class="tag">Promedio por día</span><span class="num">${nd?fmt(Math.round(tot/nd/15)*15):"0.00"}</span></div>`}
         ${hayAnt(D)?`<div class="stat"><span class="tag">vs ${MESES[Number(prevMes(S.rmes).slice(5))-1]}</span><span class="num">${(dif>=0?"+":"−")+fmt(Math.abs(dif))}</span></div>`:`<div class="stat"><span class="tag">Horas ${MSEL().length>1?"de los meses":"del mes"}</span><span class="num">${fmt(S.remps.reduce((a,n)=>a+netoMeses(MSEL(),n).esperadas,0))}</span></div>`}
       </div>
-      ${hayAnt(D)?`<div class="hint">Diferencia con ${MESES[Number(prevMes(S.rmes).slice(5))-1]}: ${esc(motivoDif(D).join(" · "))}</div>`:""}
-      ${tot?`<div class="split" aria-label="Facturable ${pf}%"><div class="bar"><span style="width:${pf}%;background:var(--accent)"></span><span style="width:${100-pf}%;background:var(--nf)"></span></div>
+      ${tot&&!soloYo?`<div class="split" aria-label="Facturable ${pf}%"><div class="bar"><span style="width:${pf}%;background:var(--accent)"></span><span style="width:${100-pf}%;background:var(--nf)"></span></div>
         <div class="leg"><span><i style="background:var(--accent)"></i>Facturable <b class="num">${fmt(tf)} h · ${pf}%</b></span><span><i style="background:var(--nf)"></i>No facturable <b class="num">${fmt(tot-tf)} h · ${100-pf}%</b></span></div></div>`:""}
     </section>
     ${uno?`<section class="bal"><h2>${MSEL().length>1?"Saldo de los meses elegidos":"Saldo del mes"}</h2>
