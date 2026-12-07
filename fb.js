@@ -42,12 +42,15 @@
     d.innerHTML=`<div class="c"><h1>Carga de horas</h1><p>${alta?"Creá tu cuenta con tu mail del estudio.":"Entrá con tu mail y contraseña."}</p>
       <label for="fm">Mail</label><input id="fm" type="email" autocomplete="email">
       <label for="fp">Contraseña</label><input id="fp" type="password" autocomplete="${alta?"new-password":"current-password"}">
+      <label style="display:flex;align-items:center;gap:8px;font-weight:400;margin-top:10px"><input type="checkbox" id="fk" style="width:auto;margin:0" ${(()=>{try{return localStorage.getItem("fbNoMantener")?"":"checked"}catch(e){return "checked"}})()}> Mantener sesión iniciada</label>
       <div class="${msg&&msg.ok?"ok":"e"}" id="m">${msg?(msg.t||msg):""}</div>
       <button id="b1">${alta?"Crear cuenta":"Entrar"}</button>
       <button class="l" id="b2">${alta?"Ya tengo cuenta":"Es mi primera vez: crear cuenta"}</button>
       ${alta?"":`<button class="l" id="b3">Me olvidé la contraseña</button>`}</div>`;
     const m=d.querySelector("#m"),fm=d.querySelector("#fm"),fp=d.querySelector("#fp");
     const go=async()=>{m.className="e";m.textContent="";const em=fm.value.trim(),pw=fp.value;if(!em||!pw){m.textContent="Completá mail y contraseña.";return}
+      const fk=d.querySelector("#fk");try{if(fk.checked)localStorage.removeItem("fbNoMantener");else localStorage.setItem("fbNoMantener","1")}catch(e){}
+      try{await auth.setPersistence(fk.checked?firebase.auth.Auth.Persistence.LOCAL:firebase.auth.Auth.Persistence.SESSION)}catch(e){}
       try{if(alta){const r=await auth.createUserWithEmailAndPassword(em,pw);await r.user.sendEmailVerification()}else await auth.signInWithEmailAndPassword(em,pw)}catch(e){m.textContent=err(e)}};
     d.querySelector("#b1").onclick=go;fp.onkeydown=e=>{if(e.key==="Enter")go()};
     d.querySelector("#b2").onclick=()=>pantalla(alta?"entrar":"alta");
@@ -59,7 +62,8 @@
     if(!FB_CONFIG||!window.firebase){readyResolve(false);return}
     firebase.initializeApp(FB_CONFIG);
     auth=firebase.auth();fs=firebase.firestore();
-    auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(()=>{});
+    let noMant=false;try{noMant=!!localStorage.getItem("fbNoMantener")}catch(e){}
+    auth.setPersistence(noMant?firebase.auth.Auth.Persistence.SESSION:firebase.auth.Auth.Persistence.LOCAL).catch(()=>{});
     let primera=true;
     auth.onAuthStateChanged(async u=>{
       if(!u){pantalla("entrar");return}
