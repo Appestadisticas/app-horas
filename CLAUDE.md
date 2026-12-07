@@ -15,6 +15,9 @@ https://appestadisticas.github.io/app-horas (la portada redirige a app.html).
 ## Cómo publicar un cambio
 Commit y push a `main`: GitHub Pages publica en 1 o 2 minutos. Lo que se sube a `main` lo ven todos los empleados,
 así que para cambios grandes conviene trabajar en otra rama y probar antes.
+Rama `estable`: copia de la última versión que anduvo bien. Si un cambio rompe la app, el usuario cambia
+Settings › Pages › Branch a `estable`. Actualizarla (`git branch -f estable main` + push) solo cuando el usuario lo pida.
+Procedimiento para el usuario: Claude Doc "App de horas: qué hacer si se rompe" (https://claude.ai/artifact/RpNniQuqBGEWwhxiXBwNxQ).
 
 ## Datos
 Firestore, colecciones: regs, config (cat, fer, emps, acceso, backup, avisos), auts, lics, cierres, perfiles.
