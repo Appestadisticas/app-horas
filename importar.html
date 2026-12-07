@@ -69,8 +69,9 @@ $("go").onclick=async()=>{
   log("Encontré "+Object.keys(docs).length+" documentos. Importando…");let n=0;
   for(const [path,body] of Object.entries(docs)){
     let b=JSON.parse(JSON.stringify(body));
-    // Los usuarios estaban vinculados a cuentas de claude.ai: se desvinculan para volver a vincular con mail.
-    if(path==="config/emps"&&Array.isArray(b.list))b.list=b.list.map(e=>{delete e.uid;return e});
+    // Vínculos: se conservan los de la base actual (por nombre); los que venían de claude.ai se descartan.
+    if(path==="config/emps"&&Array.isArray(b.list)){let act={};try{const d=(await fs.doc("config/emps").get()).data();(d&&d.list||[]).forEach(e=>{if(e.uid)act[e.nombre]=e.uid})}catch(e){}
+      b.list=b.list.map(e=>{delete e.uid;if(act[e.nombre])e.uid=act[e.nombre];return e})}
     if(path.startsWith("auts/")&&b.tipo==="vincular")continue;
     if(path==="config/acceso")continue;
     try{await fs.doc(path).set(b);n++;if(n%10===0)log(n+" documentos…")}catch(e){log("Error en "+path+": "+e.message)}
