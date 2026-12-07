@@ -1326,6 +1326,8 @@ const servTodas=()=>S.cat.serv.filter(x=>x.act).map(x=>x.n).sort((a,b)=>a.locale
 const tareasCli=c=>{const cl=cliDe(c)||{};return servTodas().filter(t=>!(cl.sinT||[]).includes(t))};
 const tareasDe=(c,emp=ME)=>{const h=((EMP[emp]||{}).hab||{})[c];if(h===true||(!h&&c===CLI_EB))return tareasCli(c);if(!Array.isArray(h))return[];return tareasCli(c).filter(t=>h.includes(t))};
 const cliActivos=(emp=ME)=>S.cat.cli.filter(c=>c.act&&tareasDe(c.n,emp).length).sort(porNombre).map(c=>c.n);
+// En la carga se ven todos los clientes activos; lo que se limita por persona son las tareas de cada cliente.
+const cliTodos=()=>S.cat.cli.filter(c=>c.act).sort(porNombre).map(c=>c.n);
 const servActivos=(c,emp=ME)=>c?tareasDe(c,emp):servTodas();
 const resumenBloq=e=>{const h=Object.entries(e.hab||{}).filter(([c])=>c!==CLI_EB);if(!h.length)return "Sin clientes habilitados";const li=h.filter(([,v])=>Array.isArray(v)).length;return h.length+" cliente"+(h.length===1?"":"s")+" habilitado"+(h.length===1?"":"s")+(li?" ("+li+" con tareas limitadas)":"")};
 function horas(max){let o=`<option value="">Elegí</option>`;for(let m=15;m<=max;m+=15)o+=`<option value="${m}">${fmt(m)}</option>`;return o}
@@ -1333,7 +1335,7 @@ function abrir(fecha,ed){
   const dia0=typeof fecha==="string"?fecha:HOY;
   scrim.innerHTML=`<form class="sheet" id="f" role="dialog" aria-label="Agregar actividad" novalidate>
     <h2>${ed?"Editar actividad":"Agregar actividad"}</h2>
-    <div class="field"><label for="cli">Cliente</label><input id="bcli" type="search" placeholder="Buscar cliente" autocomplete="off"><select id="cli">${optsCli(cliActivos(),"Elegí un cliente")}</select><span class="hint">Los clientes que usaste en los últimos 3 meses aparecen primero.</span></div>
+    <div class="field"><label for="cli">Cliente</label><input id="bcli" type="search" placeholder="Buscar cliente" autocomplete="off"><select id="cli">${optsCli(cliTodos(),"Elegí un cliente")}</select><span class="hint">Los clientes que usaste en los últimos 3 meses aparecen primero.</span></div>
     <div class="field" id="ft" hidden><label for="tar">Tarea</label><select id="tar"></select><span class="hint" id="modh"></span></div>
     <div class="field" id="fs" hidden><label for="sub">Subtarea</label><select id="sub"></select><span class="hint" id="subh"></span></div>
     <div class="field" id="fp" hidden><label for="per">Período</label><select id="per"></select><span class="hint">Año al que corresponde la tarea.</span></div>
@@ -1358,9 +1360,10 @@ function abrir(fecha,ed){
         ?`Con esta carga el día suma ${fmt(total)} h. Lo que pasa de 8 primero completa lo que falte en el mes; si sobra, cuenta como extra.`
         :`Este día ya tenés ${fmt(usado)} h cargadas.${h?` Con esta carga suma ${fmt(total)} h.`:""}`;
   };
-  $("bcli").oninput=()=>{const qs=norm($("bcli").value).split(/\s+/).filter(Boolean);const ls=cliActivos().filter(n=>qs.every(q=>norm(n).includes(q)));$("cli").innerHTML=optsCli(ls,ls.length?"Elegí un cliente ("+ls.length+")":"Sin resultados");if(ls.length===1){$("cli").value=ls[0];$("cli").onchange()}};
+  $("bcli").oninput=()=>{const qs=norm($("bcli").value).split(/\s+/).filter(Boolean);const ls=cliTodos().filter(n=>qs.every(q=>norm(n).includes(q)));$("cli").innerHTML=optsCli(ls,ls.length?"Elegí un cliente ("+ls.length+")":"Sin resultados");if(ls.length===1){$("cli").value=ls[0];$("cli").onchange()}};
   $("cli").onchange=()=>{const c=$("cli").value;$("ft").hidden=!c;$("fs").hidden=true;$("modh").textContent="";
-    $("tar").innerHTML=c?opts(servActivos(c),"Elegí una tarea"):"";};
+    const ts=c?servActivos(c):[];$("tar").innerHTML=c?(ts.length?opts(ts,"Elegí una tarea"):`<option value="">Sin actividades</option>`):"";$("tar").disabled=!!c&&!ts.length;
+    if(c&&!ts.length)$("modh").innerHTML=`<b style="color:var(--warn)">No tenés actividades asociadas a este cliente.</b> Si tenés que cargarle horas, pedile a Administración que te habilite las tareas.`;};
   $("sub").onchange=()=>{const k=$("tar").value+"|"+$("sub").value;const d=SUB_DESC[k]||"";$("subh").textContent=d;$("com").placeholder=pideCom($("tar").value,$("sub").value)?"Obligatorio para esta subtarea":"Opcional";const np=!conPeriodo($("tar").value,$("sub").value);$("fp").hidden=np;if(!np){const pv=$("per").value||(typeof ed!=="undefined"&&ed&&ed.per)||"";const ls=periodos();if(pv&&!ls.includes(pv))ls.push(pv);$("per").innerHTML=`<option value="">Elegí el año</option>`+ls.map(y=>`<option ${y===pv?"selected":""}>${y}</option>`).join("")}};
   $("tar").onchange=()=>{const t=$("tar").value;$("fs").hidden=!t;$("subh").textContent="";$("fp").hidden=true;$("sub").innerHTML=t?opts(servDe(t).sub.filter(y=>y.act).map(y=>y.n),"Elegí una subtarea"):"";
     $("modh").textContent=""};
