@@ -822,7 +822,6 @@ function renderReportes(){
       </div>
       <div class="field"><label for="rcli">Cliente</label><select id="rcli"><option value="">Todos</option>${cliOpts.map(c=>`<option ${c===S.rcli?"selected":""}>${esc(c)}</option>`).join("")}</select></div>
       <div class="field"><label for="rmes">Mes</label><select id="rmes">${D.meses.map(k=>`<option value="${k}" ${k===S.rmes?"selected":""}>${mesTxt(k)}</option>`).join("")}</select></div>
-      <div class="field"><label for="rfac">Facturable</label><select id="rfac"><option value="">Todas</option><option value="si" ${S.rfac==="si"?"selected":""}>Facturable</option><option value="no" ${S.rfac==="no"?"selected":""}>No facturable</option></select></div>
       <div class="field"><label for="rtar">Tarea</label><select id="rtar">${tareaOpts}</select></div>
       <div class="field wide"><label for="rsub">Subtarea</label><select id="rsub" ${S.rtar?"":"disabled"}>${subOpts}</select></div>
     </section></details>`}
