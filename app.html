@@ -497,7 +497,7 @@ const ultimoHabil=mes=>{let d=mesFin(mes+"-01");while(noLaborable(d)&&d>mes+"-01
 const cierraAlguien=emp=>EMP[emp]&&EMP[emp].rol!=="socio";
 const puedeCerrar=(mes,emp=ME)=>cierraAlguien(emp)&&mes>=CIERRE_DESDE&&HOY>=ultimoHabil(mes)&&!cierreMes(mes,emp);
 // Primer mes obligatorio sin cerrar, anterior al mes de hoy.
-const mesSinCerrar=(emp=ME)=>{if(!cierraAlguien(emp))return null;for(let m=CIERRE_OBLIGA;m<HOY.slice(0,7);m=mesSig(m))if(!cierreMes(m,emp))return m;return null};
+const mesSinCerrar=(emp=ME)=>{if(!cierraAlguien(emp))return null;for(let m=CIERRE_OBLIGA;m<HOY.slice(0,7);m=mesSig(m))if(!cierreMes(m,emp)&&!(ingDe(emp)&&ingDe(emp).slice(0,7)>m))return m;return null};
 const bloqueoCierre=(d,emp=ME)=>{const m=mesSinCerrar(emp);return m&&d.slice(0,7)>m?m:null};
 const puedeCargar=(d,emp=ME)=>d<=HOY&&(esAdmin(emp)||(!bloqueoCierre(d,emp)&&(habilitado(d,emp)||(d>=limite()&&!cerrado(d)))));
 const motivoBloqueo=d=>bloqueoCierre(d)?`primero tenés que cerrar ${mesTxt(bloqueoCierre(d))} (botón “Cerrar mes”)`:cerrado(d)?`${mesTxt(d.slice(0,7))} ya cerró (el ${DIA_CIERRE} del mes siguiente)`:`la fecha tiene más de ${DIAS_ATRAS} días`;
@@ -511,9 +511,13 @@ function mesFin(d){const[y,m]=d.split("-").map(Number);return iso(new Date(y,m,0
 function habiles(mes){const[y,m]=mes.split("-").map(Number);const fin=new Date(y,m,0).getDate();let n=0;for(let i=1;i<=fin;i++)if(!isWeekend(mes+"-"+pad(i)))n++;return n}
 const ferDe=mes=>Object.keys(FERIADOS).filter(d=>d.slice(0,7)===mes&&!isWeekend(d)).length;
 // Horas que correspondían hasta ayer (para el % al día del mes en curso).
-function espHasta(mes,emp){const J=EMP[emp].jor;const hm=HOY.slice(0,7);if(mes<hm)return netoMesK(mes,emp).esperadas;if(mes>hm)return 0;let n=0;for(let i=1;i<=31;i++){const d=mes+"-"+pad(i);if(d>=HOY)break;if(!noLaborable(d))n++}return n*J}
+function espHasta(mes,emp){const J=EMP[emp].jor;const hm=HOY.slice(0,7);if(mes<hm)return netoMesK(mes,emp).esperadas;if(mes>hm)return 0;let n=0;for(let i=1;i<=31;i++){const d=mes+"-"+pad(i);if(d>=HOY)break;if(!noLaborable(d)&&!antesIngreso(d,emp))n++}return n*J}
+// Fecha de ingreso (opcional, por empleado): antes de esa fecha no se le cuentan horas.
+const ingDe=emp=>(EMP[emp]&&EMP[emp].ingreso)||"";
+const antesIngreso=(d,emp)=>{const i=ingDe(emp);return !!i&&d<i};
 function netoMesK(mes,emp=ME){
   const J=EMP[emp].jor;const hab=habiles(mes);const fer=Math.min(ferDe(mes),hab);let esperadas=(hab-fer)*J;
+  const ing=ingDe(emp);if(ing&&ing>mes+"-01"){if(ing.slice(0,7)>mes)esperadas=0;else{let n=0;const[y,m]=mes.split("-").map(Number);const fin=new Date(y,m,0).getDate();for(let i=1;i<=fin;i++){const d=mes+"-"+pad(i);if(d>=ing&&!noLaborable(d))n++}esperadas=n*J}}
   const ca=cierreMes(mesAnt(mes),emp),dev=ca&&ca.res==="devolver"?ca.min:0;esperadas+=dev;
   let cargadas=0;for(const x of S.regs)if(x.emp===emp&&x.dia.slice(0,7)===mes)cargadas+=x.min;
   return{hab,fer,dev,esperadas,cargadas,cumplidas:Math.min(cargadas,esperadas),falta:Math.max(0,esperadas-cargadas),extra:Math.max(0,cargadas-esperadas)};
@@ -521,7 +525,7 @@ function netoMesK(mes,emp=ME){
 let memo={};
 const netoMes=(d,emp=ME)=>{const k=emp+"|"+d.slice(0,7);return memo[k]||(memo[k]=netoMesK(d.slice(0,7),emp))};
 // Días hábiles ya pasados con menos de la jornada; solo se muestran si al mes todavía le faltan horas.
-const faltaDia=(d,emp=ME)=>{if(d>=HOY||noLaborable(d)||!netoMes(d,emp).falta)return 0;return Math.max(0,EMP[emp].jor-totDia(d,emp))};
+const faltaDia=(d,emp=ME)=>{if(d>=HOY||noLaborable(d)||antesIngreso(d,emp)||!netoMes(d,emp).falta)return 0;return Math.max(0,EMP[emp].jor-totDia(d,emp))};
 const incompleto=(d,emp=ME)=>faltaDia(d,emp)>0;
 const diaCorto=d=>{const x=parse(d);return DIAS[(x.getDay()+6)%7]+" "+x.getDate()};
 // En Reportes los líderes ven a todos (como socios y administradores); en lo demás, solo su área.
@@ -537,7 +541,7 @@ function bindYo(){const s=document.getElementById("yo");if(s)s.onchange=()=>{ME=
 const cabecera=(tag,titulo,sub)=>`<div class="top"><div class="who">${logoImg()}<div class="tag">${tag}</div><h1>${titulo}</h1>${sub||""}</div>${MODO==="local"?`<div class="proto">Sin conexión</div>`:""}</div>`;
 // Recordatorio: días hábiles pasados sin nada cargado (últimos 30 días). Se avisa cuando hay 3 o más seguidos.
 const siguienteHabil=d=>{let x=addDays(parse(d),1);while(noLaborable(iso(x)))x=addDays(x,1);return iso(x)};
-function sinCargar(emp){const out=[];for(let i=1;i<=30;i++){const d=iso(addDays(parse(HOY),-i));if(d<MES_BASE+"-01")break;if(noLaborable(d))continue;if(!totDia(d,emp))out.push(d)}return out.reverse()}
+function sinCargar(emp){const out=[];for(let i=1;i<=30;i++){const d=iso(addDays(parse(HOY),-i));if(d<MES_BASE+"-01"||antesIngreso(d,emp))break;if(noLaborable(d))continue;if(!totDia(d,emp))out.push(d)}return out.reverse()}
 function racha(ds){let best=0,cur=0,prev=null;for(const d of ds){cur=prev&&siguienteHabil(prev)===d?cur+1:1;best=Math.max(best,cur);prev=d}return best}
 const fechaCorta=d=>{const x=parse(d);return DIAS[(x.getDay()+6)%7]+" "+x.getDate()+"/"+(x.getMonth()+1)};
 function avisoCierre(){
@@ -1797,6 +1801,7 @@ function editEmp(nombre){
     ${nuevo?`<div class="field"><label for="en">Apellido, Nombre</label><input id="en" placeholder="Pérez, Juan" autocomplete="off"></div>`:""}
     <div class="two"><div class="field"><label for="ea">Área</label><select id="ea">${AREAS.map(a=>`<option ${a===e.area?"selected":""}>${a}</option>`).join("")}</select></div>
       <div class="field"><label for="er">Rol</label><select id="er">${Object.entries(ROL_TXT).map(([k,t])=>`<option value="${k}" ${k===e.rol?"selected":""}>${t}</option>`).join("")}</select></div></div>
+    <div class="field"><label for="eing">Fecha de ingreso (opcional: antes de esta fecha no le cuenta horas)</label><input id="eing" type="date" value="${esc(e.ingreso||"")}"></div>
     <div class="two"><div class="field"><label for="ej">Jornada (horas por día)</label><input id="ej" type="number" min="1" max="12" step="0.5" value="${e.jor/60}"></div>
       <div class="field"><label for="es">Estado</label><select id="es"><option value="1" ${e.act!==false?"selected":""}>Activo</option><option value="0" ${e.act===false?"selected":""}>De baja</option></select></div></div>
     <div class="field"><label for="em">Mail (para los avisos de fin de día)</label><span class="hint">Viene armado como nombre.apellido@estudioborrione.com.ar: corregilo si es otro. Vacío = se vuelve a usar ese formato.</span><input id="em" type="email" value="${esc(e.nombre?mailDe(e):"")}" placeholder="nombre.apellido@estudioborrione.com.ar" autocomplete="off"></div>
@@ -1826,10 +1831,10 @@ function editEmp(nombre){
   $("f").onsubmit=ev=>{ev.preventDefault();
     const j=Math.round(parseFloat(String($("ej").value).replace(",","."))*60);if(!(j>=60&&j<=720))return err("La jornada tiene que estar entre 1 y 12 horas.");
     const mail=$("em").value.trim().toLowerCase();if(mail&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail))return err("El mail no parece válido.");
-    const datos={area:$("ea").value,rol:$("er").value,jor:j,act:$("es").value==="1",mail};if(!mail)delete datos.mail;if(Object.keys(hab).length)datos.hab=hab;
+    const datos={area:$("ea").value,rol:$("er").value,jor:j,act:$("es").value==="1",mail,ingreso:$("eing").value};if(!mail)delete datos.mail;if(!datos.ingreso)delete datos.ingreso;if(Object.keys(hab).length)datos.hab=hab;
     if(nuevo){const n=$("en").value.trim().replace(/\s+/g," ");if(!/^[^,]+, ?[^,]+$/.test(n))return err("Escribilo como Apellido, Nombre.");const nn=n.replace(/, ?/,", ");if(EMP[nn])return err("Ya existe.");
       EMPLEADOS.push(Object.assign({nombre:nn},datos));aplicarEmps(EMPLEADOS)}
-    else{Object.assign(e,datos);if(!datos.hab)delete e.hab;if(!datos.mail)delete e.mail;delete e.bloq;delete e.clis;if($("eu")&&$("eu").checked)delete e.uid}
+    else{Object.assign(e,datos);if(!datos.hab)delete e.hab;if(!datos.mail)delete e.mail;if(!datos.ingreso)delete e.ingreso;delete e.bloq;delete e.clis;if($("eu")&&$("eu").checked)delete e.uid}
     save();cerrar();render();toast(nuevo?"Empleado agregado":"Cambios guardados")};
 }
 function nuevaLicencia(propia){
