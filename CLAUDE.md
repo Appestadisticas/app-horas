@@ -1,0 +1,24 @@
+# App de horas - Estudio Borrione
+
+App de carga de horas para los empleados. Publicada con GitHub Pages en
+https://appestadisticas.github.io/app-horas (la portada redirige a app.html).
+
+## Archivos
+- `app.html`: la app (una sola página). Era el artifact de Claude (última versión app-v62.html en los archivos del proyecto).
+- `fb.js`: puente que ofrece la interfaz `window.claude.use("db"|"user"|"downloads")` usando Firebase
+  (Auth con mail y contraseña + Firestore). Así el código de la app casi no cambia.
+- `config.js`: datos públicos del proyecto Firebase `app-horas-eb`.
+- `importar.html`: página de administración (dueño, administradores, mails de afuera, importar backup Excel).
+- `firestore.rules`: reglas de la base. NO se aplican solas: hay que pegarlas en la consola de Firebase
+  (Firestore → Reglas → Publicar) cada vez que cambian.
+
+## Cómo publicar un cambio
+Commit y push a `main`: GitHub Pages publica en 1 o 2 minutos. Lo que se sube a `main` lo ven todos los empleados,
+así que para cambios grandes conviene trabajar en otra rama y probar antes.
+
+## Datos
+Firestore, colecciones: regs, config (cat, fer, emps, acceso, backup, avisos), auts, lics, cierres, perfiles.
+`config/acceso` = {owners, admins, permitidos} (mails). Entran solos los mails @estudioborrione.com.ar confirmados.
+
+## Usuario
+Español rioplatense, no técnico: explicar pasos simples, con rutas exactas de clics. No guardar contraseñas en archivos.
