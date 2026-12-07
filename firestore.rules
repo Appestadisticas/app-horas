@@ -22,7 +22,7 @@ service cloud.firestore {
       allow update, delete: if logueado() && mail() in acceso().get('owners', []);
     }
     // Configuración: catálogo, feriados, empleados, avisos, backup. Leen todos, cambian los admins.
-    match /config/{id} { allow read: if permitido(); allow write: if esAdmin(); }
+    match /config/{id} { allow read: if permitido(); allow write: if esAdmin() && id != 'acceso'; }
     // Cargas de horas, pedidos, licencias y cierres.
     match /regs/{id} { allow read, write: if permitido(); }
     match /auts/{id} { allow read, write: if permitido(); }
