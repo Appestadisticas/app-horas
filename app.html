@@ -1066,29 +1066,30 @@ function armarPdf(D){
 // A devolver / Extras = horas trabajadas + ajustes − horas del mes; menos de 1 hora no se computa como extra; valor hora = sueldo / horas del mes.
 async function armarExtras(){
   await cargarExcelJS();
-  const mes=S.rmes,dec=m=>Math.round(m/60*100)/100;
+  const mes=S.rmes,tm=m=>m/1440,hm=m=>fmt(m).replace(".",",");
   const hab=habiles(mes),fer=Math.min(ferDe(mes),hab);
   const emps=S.remps.map(n=>EMP[n]).filter(e=>e&&e.rol!=="socio").sort((a,b)=>a.nombre.localeCompare(b.nombre,"es"));
-  const wb=new ExcelJS.Workbook();const ws=wb.addWorksheet(mesTxt(mes).replace(/^./,c=>c.toUpperCase()),{views:[{state:"frozen",ySplit:9,xSplit:2}]});
+  const wb=new ExcelJS.Workbook();wb.properties.date1904=true; // horas como tiempo real (155,30 = 155 h 30 min); 1904 permite horas negativas
+  const ws=wb.addWorksheet(mesTxt(mes).replace(/^./,c=>c.toUpperCase()),{views:[{state:"frozen",ySplit:9,xSplit:2}]});
   const AR={name:"Arial",size:10};const HDR={type:"pattern",pattern:"solid",fgColor:{argb:"FF003D7A"}};const INP={type:"pattern",pattern:"solid",fgColor:{argb:"FFFFF9DB"}};const CALC={type:"pattern",pattern:"solid",fgColor:{argb:"FFEDEDED"}};
-  const PESOS='"$" #,##0.00;[Red]-"$" #,##0.00',PESOS0='"$" #,##0;[Red]-"$" #,##0',HS='0.00;[Red]-0.00';
+  const PESOS='"$" #,##0.00;[Red]-"$" #,##0.00',PESOS0='"$" #,##0;[Red]-"$" #,##0',HS='[h]","mm;[Red]-[h]","mm';
   const put=(ref,v,o={})=>{const c=ws.getCell(ref);c.value=v;c.font=Object.assign({},AR,o.font||{});if(o.fill)c.fill=o.fill;if(o.fmt)c.numFmt=o.fmt;if(o.al)c.alignment=o.al;return c};
   put("B1","Horas extra · "+mesTxt(mes)+(mes===HOY.slice(0,7)?" (mes en curso: todavía no cerró)":""),{font:{size:14,bold:true,color:{argb:"FF003D7A"}}});
   put("B2","Mes:",{font:{bold:true}});put("C2",mesTxt(mes));
   put("B4","Días hábiles del mes",{font:{bold:true}});put("C4",hab,{fill:INP});
   put("B5","Feriados (hábiles)",{font:{bold:true}});put("C5",fer,{fill:INP});
   put("E4","El tiempo menor a una hora no se paga ni se computa como extra.",{font:{italic:true,color:{argb:"FF595959"}}});
-  put("E5","Completá solo lo amarillo: sueldo, Cobra/Guarda y, si hace falta, ajustes, diferencia del mes anterior y horas a favor. Horas en decimales (1,50 = 1 h 30 min).",{font:{italic:true,color:{argb:"FF595959"}}});
+  put("E5","Completá solo lo amarillo: sueldo, Cobra/Guarda y, si hace falta, ajustes, diferencia del mes anterior y horas a favor. Las horas están en horas y minutos (155,30 = 155 h 30 min); para cargar 1 h 30 min escribí 1:30.",{font:{italic:true,color:{argb:"FF595959"}}});
   put("E6","Los días hábiles y feriados salen de la app; si los cambiás, se recalculan las horas del mes de todos. Cobra/Guarda y lo que se devuelve del mes anterior vienen de lo que eligió cada uno al cerrar el mes.",{font:{italic:true,color:{argb:"FF595959"}}});
   const heads=["Área","Empleados","Horas","Horas trabajadas","Ajustes por causas varias","Horas del mes","A devolver","Extras","Cobra / Guarda","Sueldo","Valor hora","Incremento","Valor hora extra","Total a pagar","Redondeo","Diferencia mes anterior","Total a pagar en el mes","Horas a favor Estudio","Horas a favor colaborador","Observaciones"];
   heads.forEach((t,i)=>{const c=ws.getCell(9,i+1);c.value=t;c.font=Object.assign({},AR,{bold:true,color:{argb:"FFFFFFFF"}});c.fill=HDR;c.alignment={horizontal:"center",vertical:"middle",wrapText:true}});ws.getRow(9).height=42;
   [18,26,7,11,11,10,10,9,11,15,12,10,13,14,14,13,15,11,12,40].forEach((w,i)=>ws.getColumn(i+1).width=w);
   let r=9;const r0=10;
   for(const e of emps){r++;let car=0;for(const x of S.regs)if(x.emp===e.nombre&&x.dia.slice(0,7)===mes)car+=x.min;
-    const X=`ROUND(D${r}+E${r}-F${r},2)`;const ci=cierreMes(mes,e.nombre),ca=cierreMes(mesAnt(mes),e.nombre),dv=ca&&ca.res==="devolver"?ca.min:0;
-    const obs=[ca&&ca.res==="devolver"?`Devuelve ${dec(dv)} h de ${mesTxt(mesAnt(mes))}`:"",ci?`Cerró el mes el ${ci.ts.slice(0,10).split("-").reverse().join("/")}: ${RES_CIERRE[ci.res]}`:(mes>=CIERRE_DESDE&&HOY>mesFin(mes+"-01")?"No cerró el mes":"")].filter(Boolean).join(". ");
-    const row=[e.area,e.nombre,e.jor/60,dec(car),dv?-dec(dv):null,{formula:`($C$4-$C$5)*C${r}`},{formula:`IF(${X}<0,${X},0)`},{formula:`IF(${X}>=1,${X},0)`},null,null,
-      {formula:`IF(J${r}="","",J${r}/F${r})`},0.5,{formula:`IF(K${r}="","",K${r}*(1+L${r}))`},{formula:`IF(M${r}="","",IF(I${r}="Guarda",0,M${r}*H${r}))`},{formula:`IF(N${r}="","",MROUND(N${r},100))`},0,{formula:`IF(O${r}="","",O${r}+P${r})`},null,ci&&ci.res==="guarda"?{formula:`IF(I${r}="Guarda",H${r},0)`}:null,obs||null];
+    const X=`(ROUND((D${r}+N(E${r})-F${r})*1440,0)/1440)`;const ci=cierreMes(mes,e.nombre),ca=cierreMes(mesAnt(mes),e.nombre),dv=ca&&ca.res==="devolver"?ca.min:0;
+    const obs=[ca&&ca.res==="devolver"?`Devuelve ${hm(dv)} h de ${mesTxt(mesAnt(mes))}`:"",ci?`Cerró el mes el ${ci.ts.slice(0,10).split("-").reverse().join("/")}: ${RES_CIERRE[ci.res]}`:(mes>=CIERRE_DESDE&&HOY>mesFin(mes+"-01")?"No cerró el mes":"")].filter(Boolean).join(". ");
+    const row=[e.area,e.nombre,tm(e.jor),tm(car),dv?-tm(dv):null,{formula:`($C$4-$C$5)*C${r}`},{formula:`IF(${X}<0,${X},0)`},{formula:`IF(${X}>=1/24,${X},0)`},null,null,
+      {formula:`IF(J${r}="","",J${r}/(F${r}*24))`},0.5,{formula:`IF(K${r}="","",K${r}*(1+L${r}))`},{formula:`IF(M${r}="","",IF(I${r}="Guarda",0,M${r}*H${r}*24))`},{formula:`IF(N${r}="","",MROUND(N${r},100))`},0,{formula:`IF(O${r}="","",O${r}+P${r})`},null,ci&&ci.res==="guarda"?{formula:`IF(I${r}="Guarda",H${r},0)`}:null,obs||null];
     if(ci&&(ci.res==="cobra"||ci.res==="guarda"))row[8]=ci.res==="cobra"?"Cobra":"Guarda";
     row.forEach((v,i)=>{const c=ws.getCell(r,i+1);c.value=v;c.font=AR;
       if([2,3,4,5,6,7,17,18].includes(i))c.numFmt=HS;if([9,10,12,13,15,16].includes(i))c.numFmt=PESOS;if(i===14)c.numFmt=PESOS0;if(i===11)c.numFmt="0%";
