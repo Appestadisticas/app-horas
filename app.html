@@ -1781,7 +1781,7 @@ function renderAdmin(){
   app.querySelectorAll("[data-av]").forEach(b=>b.onclick=()=>{S.av=b.dataset.av;render()});
   if($("unew"))$("unew").onclick=()=>editEmp(null);
   app.querySelectorAll("[data-ue]").forEach(b=>b.onclick=()=>editEmp(b.dataset.ue));
-  if($("lnew"))$("lnew").onclick=nuevaLicencia;
+  if($("lnew"))$("lnew").onclick=()=>nuevaLicencia(false);
   app.querySelectorAll("[data-lc]").forEach(b=>b.onclick=()=>cancelarLic(S.lics.find(x=>x.id===b.dataset.lc)));
   app.querySelectorAll("[data-cp]").forEach(b=>b.onclick=async()=>{const n=b.dataset.cp;const ds=sinCargar(n);
     const t=`Hola ${corto(n).split(" ")[0]}, te faltan cargar las horas de: ${ds.map(fechaCorta).join(", ")}. Entrá a la app de Carga de horas y completalas. ¡Gracias!`;
