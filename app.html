@@ -1165,6 +1165,17 @@ async function armarExtras(){
   unicos.forEach((n,i)=>{put("D"+(FS+i),n);put("E"+(FS+i),{formula:`SUMIF($A$${FS}:$A$${FE},D${FS+i},$B$${FS}:$B$${FE})`},{fmt:PESOS})});
   const tg=FS+unicos.length;put("D"+tg,"Total general",{font:{bold:true}});put("E"+tg,{formula:`SUM(E${FS}:E${tg-1})`},{font:{bold:true},fmt:PESOS});
   put("D"+(tg+2),"control",{font:{italic:true}});put("E"+(tg+2),{formula:`E${tg}-B${FE+1}`},{fmt:PESOS});
+  // Filtro arriba (fila 7 y 8, quedan fijas): elegís un empleado y trae sus horas y lo que se le paga.
+  if(r>=r0){const rg=c=>`${c}$${r0}:${c}$${r}`;
+    put("B7","Ver empleado (elegí de la lista)",{font:{bold:true,size:9,color:{argb:"FF595959"}}});
+    const b8=put("B8",null,{fill:INP,font:{bold:true}});b8.dataValidation={type:"list",allowBlank:true,formulae:[`$B$${r0}:$B$${r}`]};
+    [["D","Horas trabajadas",HS],["F","Horas del mes",HS],["G","A devolver",HS],["H","Horas extra",HS],["Q","Total a pagar en el mes",PESOS]].forEach(([c,t,f])=>{
+      put(c+"7",t,{font:{bold:true,size:9,color:{argb:"FF595959"}},al:{wrapText:true,vertical:"bottom"}});
+      put(c+"8",{formula:`IF($B$8="","",INDEX(${rg(c)},MATCH($B$8,${rg("B")},0)))`},{fmt:f,font:{bold:true,color:{argb:"FF003D7A"}}})});
+    ws.getRow(7).height=26}
+  // Solo se editan las celdas amarillas: todo lo demás (fórmulas y datos de la app) queda bloqueado.
+  ws.eachRow({includeEmpty:true},row=>row.eachCell({includeEmpty:true},c=>{if(c.fill&&c.fill.fgColor&&c.fill.fgColor.argb==="FFFFF9DB")c.protection={locked:false}}));
+  await ws.protect("",{selectLockedCells:true,selectUnlockedCells:true,formatColumns:true,formatRows:true,formatCells:false,autoFilter:true,sort:false});
   ws.pageSetup={orientation:"landscape",fitToPage:true,fitToWidth:1,fitToHeight:0};
   return new Uint8Array(await wb.xlsx.writeBuffer());
 }
