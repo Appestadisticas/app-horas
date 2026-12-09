@@ -1175,13 +1175,10 @@ async function armarExtras(){
     dput("V2","Empleado:",{font:{bold:true}});const e2=dput("W2",emps.length?emps[0].nombre:null,{fill:INP,font:{bold:true}});
     e2.dataValidation={type:"list",allowBlank:false,formulae:[rg("B")]};
     dput("V3","Período:",{font:{bold:true}});dput("W3",mesTxt(mes));
-    dput("V4","Área:",{font:{bold:true}});dput("W4",{formula:`IFERROR(INDEX(${rg("A")},${pos}),"")`});
-    dput("V5","Concepto",{font:{bold:true,color:{argb:"FFFFFFFF"}},fill:{type:"pattern",pattern:"solid",fgColor:{argb:AZUL}},al:{horizontal:"center"}});
-    dput("W5","Importe",{font:{bold:true,color:{argb:"FFFFFFFF"}},fill:{type:"pattern",pattern:"solid",fgColor:{argb:AZUL}},al:{horizontal:"center"}});
-    const filas=[["Horas del mes","F",HS],["Horas trabajadas","D",HS],["Ajustes por causas varias (en horas)","E","0.00;[Red]-0.00"],["A devolver","G",HS],["Horas extra","H",HS,1],
-      ["Cobra / Guarda","I","@"],["Sueldo","J",PESOS],["Valor hora","K",PESOS],["Valor hora extra","M",PESOS],["Total a pagar por horas extra","N",PESOS,1],["Redondeo","O",PESOS0],
-      ["Diferencia mes anterior","P",PESOS],["TOTAL A PAGAR EN EL MES","Q",PESOS,2],["Horas a favor del colaborador","S",HS],["Observaciones","T","@"]];
-    filas.forEach(([t,c,f,res],k)=>{const rr=6+k;const o=res?{fill:CLARO,font:{bold:true}}:{border:PUNT};
+    dput("V4","Concepto",{font:{bold:true,color:{argb:"FFFFFFFF"}},fill:{type:"pattern",pattern:"solid",fgColor:{argb:AZUL}},al:{horizontal:"center"}});
+    dput("W4","Importe",{font:{bold:true,color:{argb:"FFFFFFFF"}},fill:{type:"pattern",pattern:"solid",fgColor:{argb:AZUL}},al:{horizontal:"center"}});
+    const filas=[["Horas del mes","F",HS],["Horas trabajadas","D",HS],["Horas extra","H",HS],["TOTAL A PAGAR EN EL MES","Q",PESOS,2]];
+    filas.forEach(([t,c,f,res],k)=>{const rr=5+k;const o=res?{fill:CLARO,font:{bold:true}}:{border:PUNT};
       dput("V"+rr,t,o);dput("W"+rr,{formula:`IFERROR(IF(INDEX(${rg(c)},${pos})="","",INDEX(${rg(c)},${pos})),"")`},Object.assign({fmt:f,al:{horizontal:"right",wrapText:c==="T"}},o))});
   }
   // Solo se editan las celdas amarillas: todo lo demás (fórmulas y datos de la app) queda bloqueado.
