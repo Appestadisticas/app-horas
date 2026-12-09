@@ -1135,7 +1135,7 @@ async function armarExtras(){
   put("E4","El tiempo menor a una hora no se paga ni se computa como extra.",{font:{italic:true,color:{argb:"FF595959"}}});
   put("E5","Completá solo lo amarillo: sueldo, Cobra/Guarda y, si hace falta, ajustes, diferencia del mes anterior y horas a favor. Las horas están en horas y minutos (155,30 = 155 h 30 min). Los ajustes se escriben en horas como número: 90 = 90 h, 1,5 = 1 h 30 min, −4 = descuenta 4 h. El sueldo sale de la tabla “Control SS FF” de abajo: pegá ahí los montos del flujo.",{font:{italic:true,color:{argb:"FF595959"}}});
   put("E6","Los días hábiles y feriados salen de la app; si los cambiás, se recalculan las horas del mes de todos. Cobra/Guarda y lo que se devuelve del mes anterior vienen de lo que eligió cada uno al cerrar el mes.",{font:{italic:true,color:{argb:"FF595959"}}});
-  const heads=["Área","Empleados","Horas","Horas trabajadas","Ajustes por causas varias (en horas)","Horas del mes","A devolver","Extras","Cobra / Guarda","Sueldo","Valor hora","Incremento","Valor hora extra","Total a pagar","Redondeo","Diferencia mes anterior","Total a pagar en el mes","Horas a favor Estudio","Horas a favor colaborador","Observaciones"];
+  const heads=["Área","Empleados","Horas","Horas trabajadas","Ajustes por causas varias (en horas)","Horas del mes","A devolver","Extras","Cobra / Guarda","Sueldo","Valor hora","Incremento","Valor hora extra","Total a pagar","Redondeo","Diferencia mes anterior","Total a pagar en el mes","Horas a favor Estudio (en horas)","Horas a favor colaborador (en horas)","Observaciones"];
   heads.forEach((t,i)=>{const c=ws.getCell(9,i+1);c.value=t;c.font=Object.assign({},AR,{bold:true,color:{argb:"FFFFFFFF"}});c.fill=HDR;c.alignment={horizontal:"center",vertical:"middle",wrapText:true}});ws.getRow(9).height=42;
   [18,26,7,11,11,10,10,9,11,15,12,10,13,14,14,13,15,11,12,40].forEach((w,i)=>ws.getColumn(i+1).width=w);
   let r=9;const r0=10;
@@ -1144,10 +1144,10 @@ async function armarExtras(){
     const X=`(ROUND((D${r}+N(E${r})/24-F${r})*1440,0)/1440)`;const ci=cierreMes(mes,e.nombre),ca=cierreMes(mesAnt(mes),e.nombre),dv=ca&&ca.res==="devolver"?ca.min:0;
     const obs=[ca&&ca.res==="devolver"?`Devuelve ${hm(dv)} h de ${mesTxt(mesAnt(mes))}`:"",ci?`Cerró el mes el ${ci.ts.slice(0,10).split("-").reverse().join("/")}: ${RES_CIERRE[ci.res]}`:(mes>=CIERRE_DESDE&&HOY>mesFin(mes+"-01")?"No cerró el mes":"")].filter(Boolean).join(". ");
     const row=[e.area,e.nombre,tm(e.jor),tm(car),dv?-Math.round(dv/60*100)/100:null,{formula:`($C$4-$C$5)*C${r}`},{formula:`IF(${X}<0,${X},0)`},{formula:`IF(${X}>=1/24,${X},0)`},null,{formula:`IF(COUNTIF($A$${FS}:$A$${FE},B${r})=0,"",SUMIF($A$${FS}:$A$${FE},B${r},$B$${FS}:$B$${FE}))`},
-      {formula:`IF(J${r}="","",J${r}/(F${r}*24))`},0.5,{formula:`IF(K${r}="","",K${r}*(1+L${r}))`},{formula:`IF(M${r}="","",IF(I${r}="Guarda",0,M${r}*H${r}*24))`},{formula:`IF(N${r}="","",MROUND(N${r},100))`},0,{formula:`IF(O${r}="","",O${r}+P${r})`},null,ci&&ci.res==="guarda"?{formula:`IF(I${r}="Guarda",H${r},0)`}:null,obs||null];
+      {formula:`IF(J${r}="","",J${r}/(F${r}*24))`},0.5,{formula:`IF(K${r}="","",K${r}*(1+L${r}))`},{formula:`IF(M${r}="","",IF(I${r}="Guarda",0,M${r}*H${r}*24))`},{formula:`IF(N${r}="","",MROUND(N${r},100))`},0,{formula:`IF(O${r}="","",O${r}+P${r})`},null,ci&&ci.res==="guarda"?{formula:`IF(I${r}="Guarda",ROUND(H${r}*24,2),0)`}:null,obs||null];
     if(ci&&(ci.res==="cobra"||ci.res==="guarda"))row[8]=ci.res==="cobra"?"Cobra":"Guarda";
     row.forEach((v,i)=>{const c=ws.getCell(r,i+1);c.value=v;c.font=AR;
-      if([2,3,5,6,7,17,18].includes(i))c.numFmt=HS;if(i===4)c.numFmt="0.00;[Red]-0.00";if([9,10,12,13,15,16].includes(i))c.numFmt=PESOS;if(i===14)c.numFmt=PESOS0;if(i===11)c.numFmt="0%";
+      if([2,3,5,6,7].includes(i))c.numFmt=HS;if(i===4)c.numFmt="0.00;[Red]-0.00";if(i===17||i===18)c.numFmt="General";if([9,10,12,13,15,16].includes(i))c.numFmt=PESOS;if(i===14)c.numFmt=PESOS0;if(i===11)c.numFmt="0%";
       if([4,8,11,15,17,18,19].includes(i))c.fill=INP;else if(i>=5&&i!==8)c.fill=CALC});
     ws.getCell(r,9).dataValidation={type:"list",allowBlank:true,formulae:['"Cobra,Guarda,Preguntar"']}}
   if(r>=r0){const t=r+2;put("B"+t,"TOTAL A PAGAR POR HORAS EXTRAS",{font:{bold:true}});
