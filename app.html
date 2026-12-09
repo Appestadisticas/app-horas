@@ -1165,21 +1165,20 @@ async function armarExtras(){
   unicos.forEach((n,i)=>{put("D"+(FS+i),n);put("E"+(FS+i),{formula:`SUMIF($A$${FS}:$A$${FE},D${FS+i},$B$${FS}:$B$${FE})`},{fmt:PESOS})});
   const tg=FS+unicos.length;put("D"+tg,"Total general",{font:{bold:true}});put("E"+tg,{formula:`SUM(E${FS}:E${tg-1})`},{font:{bold:true},fmt:PESOS});
   put("D"+(tg+2),"control",{font:{italic:true}});put("E"+(tg+2),{formula:`E${tg}-B${FE+1}`},{fmt:PESOS});
-  // Ficha "Detalle de horas extra" a la derecha de la tabla (columnas V y W): se elige un empleado y trae sus horas y lo que se le paga.
-  const wd=ws;
-  if(r>=r0){rg=c=>`$${c}$${r0}:$${c}$${r}`,pos=`MATCH($W$2,${rg("B")},0)`;
-    const AZUL="FF1F3864",CLARO={type:"pattern",pattern:"solid",fgColor:{argb:"FFDDEBF7"}},PUNT={bottom:{style:"dotted",color:{argb:"FFBFBFBF"}}};
-    const dput=(ref,v,o={})=>{const c=wd.getCell(ref);c.value=v;c.font=Object.assign({},AR,{size:11},o.font||{});if(o.fill)c.fill=o.fill;if(o.fmt)c.numFmt=o.fmt;if(o.al)c.alignment=o.al;if(o.border)c.border=o.border;return c};
-    wd.getColumn(21).width=3;wd.getColumn(22).width=36;wd.getColumn(23).width=22;
-    dput("V1","DETALLE DE HORAS EXTRA",{font:{bold:true,size:14,color:{argb:AZUL}}});
-    dput("V2","Empleado:",{font:{bold:true}});const e2=dput("W2",emps.length?emps[0].nombre:null,{fill:INP,font:{bold:true}});
-    e2.dataValidation={type:"list",allowBlank:false,formulae:[rg("B")]};
-    dput("V3","Período:",{font:{bold:true}});dput("W3",mesTxt(mes));
-    dput("V4","Concepto",{font:{bold:true,color:{argb:"FFFFFFFF"}},fill:{type:"pattern",pattern:"solid",fgColor:{argb:AZUL}},al:{horizontal:"center"}});
-    dput("W4","Importe",{font:{bold:true,color:{argb:"FFFFFFFF"}},fill:{type:"pattern",pattern:"solid",fgColor:{argb:AZUL}},al:{horizontal:"center"}});
-    const filas=[["Horas del mes","F",HS],["Horas trabajadas","D",HS],["Horas extra","H",HS],["TOTAL A PAGAR EN EL MES","Q",PESOS,2]];
-    filas.forEach(([t,c,f,res],k)=>{const rr=5+k;const o=res?{fill:CLARO,font:{bold:true}}:{border:PUNT};
-      dput("V"+rr,t,o);dput("W"+rr,{formula:`IFERROR(IF(INDEX(${rg(c)},${pos})="","",INDEX(${rg(c)},${pos})),"")`},Object.assign({fmt:f,al:{horizontal:"right",wrapText:c==="T"}},o))});
+  // Ficha "Detalle de horas extra" al lado de la tabla de sueldos (columnas H a L, desde 2 filas debajo del encabezado):
+  // se elige un empleado y trae sus horas del mes, trabajadas, extra y el total a pagar en el mes.
+  if(r>=r0){const rg=c=>`$${c}$${r0}:$${c}$${r}`,y0=fH+2,emp=`$K$${y0+1}`,pos=`MATCH(${emp},${rg("B")},0)`;
+    const AZUL="FF1F3864",CLARO={type:"pattern",pattern:"solid",fgColor:{argb:"FFDDEBF7"}},PUNT={bottom:{style:"dotted",color:{argb:"FFBFBFBF"}}},OSC={type:"pattern",pattern:"solid",fgColor:{argb:AZUL}};
+    const caja=(y,izq,der,o={},od=o)=>{ws.mergeCells(`H${y}:J${y}`);ws.mergeCells(`K${y}:L${y}`);
+      const a=put("H"+y,izq,o);if(o.border)a.border=o.border;const b=put("K"+y,der,od);if(od.border)b.border=od.border;return b};
+    put("H"+y0,"DETALLE DE HORAS EXTRA",{font:{bold:true,size:13,color:{argb:AZUL}}});
+    const e=caja(y0+1,"Empleado:",emps.length?emps[0].nombre:null,{font:{bold:true}},{fill:INP,font:{bold:true}});
+    e.dataValidation={type:"list",allowBlank:false,formulae:[rg("B")]};
+    caja(y0+2,"Período:",mesTxt(mes),{font:{bold:true}},{});
+    caja(y0+3,"Concepto","Importe",{font:{bold:true,color:{argb:"FFFFFFFF"}},fill:OSC,al:{horizontal:"center"}});
+    [["Horas del mes","F",HS],["Horas trabajadas","D",HS],["Horas extra","H",HS],["TOTAL A PAGAR EN EL MES","Q",PESOS,1]].forEach(([t,c,f,res],k)=>{
+      const o=res?{fill:CLARO,font:{bold:true}}:{border:PUNT};
+      caja(y0+4+k,t,{formula:`IFERROR(IF(INDEX(${rg(c)},${pos})="","",INDEX(${rg(c)},${pos})),"")`},o,Object.assign({fmt:f,al:{horizontal:"right"}},o))});
   }
   // Solo se editan las celdas amarillas: todo lo demás (fórmulas y datos de la app) queda bloqueado.
   ws.eachRow({includeEmpty:true},row=>row.eachCell({includeEmpty:true},c=>{if(c.fill&&c.fill.fgColor&&c.fill.fgColor.argb==="FFFFF9DB")c.protection={locked:false}}));
