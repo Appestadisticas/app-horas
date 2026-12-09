@@ -21,8 +21,8 @@ Procedimiento para el usuario: Claude Doc "App de horas: qué hacer si se rompe"
 
 ## Datos
 Firestore, colecciones: regs, config (cat, fer, emps, acceso, backup, avisos, equiv), auts, lics, cierres, perfiles.
-`config/acceso` = {owners, admins, permitidos} (mails).
-`config/equiv` = {map: {"SERVICIO|INCIDENCIA": [tarea, subtarea]}, emps: {USUARIO: nombre}}: lo que Administración elige al importar el Excel de Estadísticas (Admin › Importar). Entran solos los mails @estudioborrione.com.ar confirmados.
+`config/acceso` = {owners, admins, permitidos} (mails). Entran solos los mails @estudioborrione.com.ar confirmados.
+`config/equiv` = {map: {"SERVICIO|INCIDENCIA": [tarea, subtarea]}, emps: {USUARIO: nombre}}: lo que Administración elige al importar el Excel de Estadísticas (Admin › Importar).
 
 ## Usuario
 Español rioplatense, no técnico: explicar pasos simples, con rutas exactas de clics. No guardar contraseñas en archivos.
