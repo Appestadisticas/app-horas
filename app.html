@@ -1115,6 +1115,9 @@ function armarPdf(D){
 // Extra = horas cargadas por encima de las del mes; Debe = horas del mes que faltan cargar; si está justo, las dos en 0.
 // Mismo criterio que la planilla "Estadísticas mensuales - Cálculo de horas extras": horas del mes = (días hábiles − feriados) × jornada;
 // A devolver / Extras = horas trabajadas + ajustes − horas del mes; menos de 1 hora no se computa como extra; valor hora = sueldo / horas del mes.
+// Tabla "Control SS FF": las mismas filas que el flujo de sueldos, en el mismo orden, para pegar los montos del mes.
+// Si en el flujo se agrega o se saca una fila, hay que cambiar esta lista.
+const FLUJO_SUELDOS=["Aguirre, María", "Aguirre, María", "Allasino, Daiana", "Allasino, Daiana", "Almedo, Mirnalis", "Almedo, Mirnalis", "Artunduaga, Mónica", "Artunduaga, Mónica", "Avecilla, Emmanuel", "Avecilla, Emmanuel", "Badra, Ariadna", "Badra, Ariadna", "Ballatore, Maribel", "Ballatore, Maribel", "Ballatore, Maribel", "Borrione, Javier", "Borrione, Javier", "Botasso, Luciana", "Botasso, Luciana", "Botturi, Adrián", "Botturi, Adrián", "Cohen, Cecilia", "Cohen, Cecilia", "Conci, Jorgelina", "Conci, Jorgelina", "Delgado, Ricardo", "Delgado, Ricardo", "Gaitán, Rocío", "Gaitán, Rocío", "Gaitán, Rocío", "Gaitán, Rocío", "García, Francisco", "García, Francisco", "García, Santiago", "García, Santiago", "Garcia, Silvio", "Garcia, Silvio", "Holdermans, Adriana", "Holdermans, Adriana", "Ibba, Juan Manuel", "Ibba, Juan Manuel", "Juncos, Lisandro", "Juncos, Lisandro", "Leibovich, Virginia", "Leibovich, Virginia", "Leibovich, Virginia", "Lipreri, Linda", "Lipreri, Linda", "Raissiguier, Gonzalo F.", "Raissiguier, Gonzalo F.", "Ramos, Sofía", "Ramos, Sofía", "Ramos, Sofía", "Rasetto, Lorena", "Rasetto, Lorena", "Camila, Saieg", "Camila, Saieg", "Socci, Andrea", "Socci, Andrea", "Yamin, Bruno", "Yamin, Bruno", "Junior Auditoría / Mens", "Junior Auditoría / Mens"];
 async function armarExtras(){
   await cargarExcelJS();
   const mes=S.rmes,tm=m=>m/1440,hm=m=>fmt(m).replace(".",",");
@@ -1130,25 +1133,38 @@ async function armarExtras(){
   put("B4","Días hábiles del mes",{font:{bold:true}});put("C4",hab,{fill:INP});
   put("B5","Feriados (hábiles)",{font:{bold:true}});put("C5",fer,{fill:INP});
   put("E4","El tiempo menor a una hora no se paga ni se computa como extra.",{font:{italic:true,color:{argb:"FF595959"}}});
-  put("E5","Completá solo lo amarillo: sueldo, Cobra/Guarda y, si hace falta, ajustes, diferencia del mes anterior y horas a favor. Las horas están en horas y minutos (155,30 = 155 h 30 min); para cargar 1 h 30 min escribí 1:30.",{font:{italic:true,color:{argb:"FF595959"}}});
+  put("E5","Completá solo lo amarillo: sueldo, Cobra/Guarda y, si hace falta, ajustes, diferencia del mes anterior y horas a favor. Las horas están en horas y minutos (155,30 = 155 h 30 min). Los ajustes se escriben en horas como número: 90 = 90 h, 1,5 = 1 h 30 min, −4 = descuenta 4 h. El sueldo sale de la tabla “Control SS FF” de abajo: pegá ahí los montos del flujo.",{font:{italic:true,color:{argb:"FF595959"}}});
   put("E6","Los días hábiles y feriados salen de la app; si los cambiás, se recalculan las horas del mes de todos. Cobra/Guarda y lo que se devuelve del mes anterior vienen de lo que eligió cada uno al cerrar el mes.",{font:{italic:true,color:{argb:"FF595959"}}});
-  const heads=["Área","Empleados","Horas","Horas trabajadas","Ajustes por causas varias","Horas del mes","A devolver","Extras","Cobra / Guarda","Sueldo","Valor hora","Incremento","Valor hora extra","Total a pagar","Redondeo","Diferencia mes anterior","Total a pagar en el mes","Horas a favor Estudio","Horas a favor colaborador","Observaciones"];
+  const heads=["Área","Empleados","Horas","Horas trabajadas","Ajustes por causas varias (en horas)","Horas del mes","A devolver","Extras","Cobra / Guarda","Sueldo","Valor hora","Incremento","Valor hora extra","Total a pagar","Redondeo","Diferencia mes anterior","Total a pagar en el mes","Horas a favor Estudio","Horas a favor colaborador","Observaciones"];
   heads.forEach((t,i)=>{const c=ws.getCell(9,i+1);c.value=t;c.font=Object.assign({},AR,{bold:true,color:{argb:"FFFFFFFF"}});c.fill=HDR;c.alignment={horizontal:"center",vertical:"middle",wrapText:true}});ws.getRow(9).height=42;
   [18,26,7,11,11,10,10,9,11,15,12,10,13,14,14,13,15,11,12,40].forEach((w,i)=>ws.getColumn(i+1).width=w);
   let r=9;const r0=10;
+  const tT=r0+emps.length+1,fH=tT+5,FS=fH+1,FE=FS+FLUJO_SUELDOS.length+2;  // fila de totales, encabezado y rango de la tabla de sueldos
   for(const e of emps){r++;let car=0;for(const x of S.regs)if(x.emp===e.nombre&&x.dia.slice(0,7)===mes)car+=x.min;
-    const X=`(ROUND((D${r}+N(E${r})-F${r})*1440,0)/1440)`;const ci=cierreMes(mes,e.nombre),ca=cierreMes(mesAnt(mes),e.nombre),dv=ca&&ca.res==="devolver"?ca.min:0;
+    const X=`(ROUND((D${r}+N(E${r})/24-F${r})*1440,0)/1440)`;const ci=cierreMes(mes,e.nombre),ca=cierreMes(mesAnt(mes),e.nombre),dv=ca&&ca.res==="devolver"?ca.min:0;
     const obs=[ca&&ca.res==="devolver"?`Devuelve ${hm(dv)} h de ${mesTxt(mesAnt(mes))}`:"",ci?`Cerró el mes el ${ci.ts.slice(0,10).split("-").reverse().join("/")}: ${RES_CIERRE[ci.res]}`:(mes>=CIERRE_DESDE&&HOY>mesFin(mes+"-01")?"No cerró el mes":"")].filter(Boolean).join(". ");
-    const row=[e.area,e.nombre,tm(e.jor),tm(car),dv?-tm(dv):null,{formula:`($C$4-$C$5)*C${r}`},{formula:`IF(${X}<0,${X},0)`},{formula:`IF(${X}>=1/24,${X},0)`},null,null,
+    const row=[e.area,e.nombre,tm(e.jor),tm(car),dv?-Math.round(dv/60*100)/100:null,{formula:`($C$4-$C$5)*C${r}`},{formula:`IF(${X}<0,${X},0)`},{formula:`IF(${X}>=1/24,${X},0)`},null,{formula:`IF(COUNTIF($A$${FS}:$A$${FE},B${r})=0,"",SUMIF($A$${FS}:$A$${FE},B${r},$B$${FS}:$B$${FE}))`},
       {formula:`IF(J${r}="","",J${r}/(F${r}*24))`},0.5,{formula:`IF(K${r}="","",K${r}*(1+L${r}))`},{formula:`IF(M${r}="","",IF(I${r}="Guarda",0,M${r}*H${r}*24))`},{formula:`IF(N${r}="","",MROUND(N${r},100))`},0,{formula:`IF(O${r}="","",O${r}+P${r})`},null,ci&&ci.res==="guarda"?{formula:`IF(I${r}="Guarda",H${r},0)`}:null,obs||null];
     if(ci&&(ci.res==="cobra"||ci.res==="guarda"))row[8]=ci.res==="cobra"?"Cobra":"Guarda";
     row.forEach((v,i)=>{const c=ws.getCell(r,i+1);c.value=v;c.font=AR;
-      if([2,3,4,5,6,7,17,18].includes(i))c.numFmt=HS;if([9,10,12,13,15,16].includes(i))c.numFmt=PESOS;if(i===14)c.numFmt=PESOS0;if(i===11)c.numFmt="0%";
-      if([4,8,9,11,15,17,18,19].includes(i))c.fill=INP;else if(i>=5&&i!==8)c.fill=CALC});
+      if([2,3,5,6,7,17,18].includes(i))c.numFmt=HS;if(i===4)c.numFmt="0.00;[Red]-0.00";if([9,10,12,13,15,16].includes(i))c.numFmt=PESOS;if(i===14)c.numFmt=PESOS0;if(i===11)c.numFmt="0%";
+      if([4,8,11,15,17,18,19].includes(i))c.fill=INP;else if(i>=5&&i!==8)c.fill=CALC});
     ws.getCell(r,9).dataValidation={type:"list",allowBlank:true,formulae:['"Cobra,Guarda,Preguntar"']}}
   if(r>=r0){const t=r+2;put("B"+t,"TOTAL A PAGAR POR HORAS EXTRAS",{font:{bold:true}});
     ["G","H","J","N","O","P","Q"].forEach(col=>put(col+t,{formula:`SUM(${col}${r0}:${col}${r})`},{font:{bold:true},fmt:"GH".includes(col)?HS:col==="O"?PESOS0:PESOS}));
-    ws.addConditionalFormatting({ref:`H${r0}:H${r}`,rules:[{type:"cellIs",operator:"greaterThan",formulae:[0],priority:1,style:{font:{bold:true,color:{argb:"FF00838F"}}}}]})}
+    ws.addConditionalFormatting({ref:`H${r0}:H${r}`,rules:[{type:"cellIs",operator:"greaterThan",formulae:[0],priority:1,style:{font:{bold:true,color:{argb:"FF00838F"}}}}]});
+    put("I"+(t+1),"control",{font:{italic:true}});put("J"+(t+1),{formula:`J${t}-E${FS+new Set(FLUJO_SUELDOS).size}`},{fmt:PESOS})}
+  // Control SS FF: se pegan los montos del flujo (columna B) y el sueldo de cada uno se suma solo.
+  put("A"+(fH-2),"Control SS FF",{font:{size:12,bold:true,color:{argb:"FF003D7A"}}});
+  put("C"+(fH-2),"Pegá en la columna B los montos del flujo de "+mesTxt(mes)+", en el mismo orden. El sueldo de cada empleado de arriba se suma solo.",{font:{italic:true,color:{argb:"FF595959"}}});
+  [["A","Empleados"],["B",mesTxt(mes)],["D","Empleado"],["E","Sueldo total"]].forEach(([c,t])=>put(c+fH,t,{font:{bold:true,color:{argb:"FFFFFFFF"}},fill:HDR}));
+  FLUJO_SUELDOS.forEach((n,i)=>{put("A"+(FS+i),n);put("B"+(FS+i),null,{fill:INP,fmt:PESOS})});
+  for(let k=FS+FLUJO_SUELDOS.length;k<=FE;k++)put("B"+k,null,{fill:INP,fmt:PESOS});
+  put("A"+(FE+1),"Total",{font:{bold:true}});put("B"+(FE+1),{formula:`SUM(B${FS}:B${FE})`},{font:{bold:true},fmt:PESOS});
+  const unicos=[...new Set(FLUJO_SUELDOS)];
+  unicos.forEach((n,i)=>{put("D"+(FS+i),n);put("E"+(FS+i),{formula:`SUMIF($A$${FS}:$A$${FE},D${FS+i},$B$${FS}:$B$${FE})`},{fmt:PESOS})});
+  const tg=FS+unicos.length;put("D"+tg,"Total general",{font:{bold:true}});put("E"+tg,{formula:`SUM(E${FS}:E${tg-1})`},{font:{bold:true},fmt:PESOS});
+  put("D"+(tg+2),"control",{font:{italic:true}});put("E"+(tg+2),{formula:`E${tg}-B${FE+1}`},{fmt:PESOS});
   ws.pageSetup={orientation:"landscape",fitToPage:true,fitToWidth:1,fitToHeight:0};
   return new Uint8Array(await wb.xlsx.writeBuffer());
 }
