@@ -1165,14 +1165,25 @@ async function armarExtras(){
   unicos.forEach((n,i)=>{put("D"+(FS+i),n);put("E"+(FS+i),{formula:`SUMIF($A$${FS}:$A$${FE},D${FS+i},$B$${FS}:$B$${FE})`},{fmt:PESOS})});
   const tg=FS+unicos.length;put("D"+tg,"Total general",{font:{bold:true}});put("E"+tg,{formula:`SUM(E${FS}:E${tg-1})`},{font:{bold:true},fmt:PESOS});
   put("D"+(tg+2),"control",{font:{italic:true}});put("E"+(tg+2),{formula:`E${tg}-B${FE+1}`},{fmt:PESOS});
-  // Filtro arriba (fila 7 y 8, quedan fijas): elegís un empleado y trae sus horas y lo que se le paga.
-  if(r>=r0){const rg=c=>`${c}$${r0}:${c}$${r}`;
-    put("B7","Ver empleado (elegí de la lista)",{font:{bold:true,size:9,color:{argb:"FF595959"}}});
-    const b8=put("B8",null,{fill:INP,font:{bold:true}});b8.dataValidation={type:"list",allowBlank:true,formulae:[`$B$${r0}:$B$${r}`]};
-    [["D","Horas trabajadas",HS],["F","Horas del mes",HS],["G","A devolver",HS],["H","Horas extra",HS],["Q","Total a pagar en el mes",PESOS]].forEach(([c,t,f])=>{
-      put(c+"7",t,{font:{bold:true,size:9,color:{argb:"FF595959"}},al:{wrapText:true,vertical:"bottom"}});
-      put(c+"8",{formula:`IF($B$8="","",INDEX(${rg(c)},MATCH($B$8,${rg("B")},0)))`},{fmt:f,font:{bold:true,color:{argb:"FF003D7A"}}})});
-    ws.getRow(7).height=26}
+  // Ficha "Detalle de horas extra" a la derecha de la tabla (columnas V y W): se elige un empleado y trae sus horas y lo que se le paga.
+  const wd=ws;
+  if(r>=r0){rg=c=>`$${c}$${r0}:$${c}$${r}`,pos=`MATCH($W$2,${rg("B")},0)`;
+    const AZUL="FF1F3864",CLARO={type:"pattern",pattern:"solid",fgColor:{argb:"FFDDEBF7"}},PUNT={bottom:{style:"dotted",color:{argb:"FFBFBFBF"}}};
+    const dput=(ref,v,o={})=>{const c=wd.getCell(ref);c.value=v;c.font=Object.assign({},AR,{size:11},o.font||{});if(o.fill)c.fill=o.fill;if(o.fmt)c.numFmt=o.fmt;if(o.al)c.alignment=o.al;if(o.border)c.border=o.border;return c};
+    wd.getColumn(21).width=3;wd.getColumn(22).width=36;wd.getColumn(23).width=22;
+    dput("V1","DETALLE DE HORAS EXTRA",{font:{bold:true,size:14,color:{argb:AZUL}}});
+    dput("V2","Empleado:",{font:{bold:true}});const e2=dput("W2",emps.length?emps[0].nombre:null,{fill:INP,font:{bold:true}});
+    e2.dataValidation={type:"list",allowBlank:false,formulae:[rg("B")]};
+    dput("V3","Período:",{font:{bold:true}});dput("W3",mesTxt(mes));
+    dput("V4","Área:",{font:{bold:true}});dput("W4",{formula:`IFERROR(INDEX(${rg("A")},${pos}),"")`});
+    dput("V5","Concepto",{font:{bold:true,color:{argb:"FFFFFFFF"}},fill:{type:"pattern",pattern:"solid",fgColor:{argb:AZUL}},al:{horizontal:"center"}});
+    dput("W5","Importe",{font:{bold:true,color:{argb:"FFFFFFFF"}},fill:{type:"pattern",pattern:"solid",fgColor:{argb:AZUL}},al:{horizontal:"center"}});
+    const filas=[["Horas del mes","F",HS],["Horas trabajadas","D",HS],["Ajustes por causas varias (en horas)","E","0.00;[Red]-0.00"],["A devolver","G",HS],["Horas extra","H",HS,1],
+      ["Cobra / Guarda","I","@"],["Sueldo","J",PESOS],["Valor hora","K",PESOS],["Valor hora extra","M",PESOS],["Total a pagar por horas extra","N",PESOS,1],["Redondeo","O",PESOS0],
+      ["Diferencia mes anterior","P",PESOS],["TOTAL A PAGAR EN EL MES","Q",PESOS,2],["Horas a favor del colaborador","S",HS],["Observaciones","T","@"]];
+    filas.forEach(([t,c,f,res],k)=>{const rr=6+k;const o=res?{fill:CLARO,font:{bold:true}}:{border:PUNT};
+      dput("V"+rr,t,o);dput("W"+rr,{formula:`IFERROR(IF(INDEX(${rg(c)},${pos})="","",INDEX(${rg(c)},${pos})),"")`},Object.assign({fmt:f,al:{horizontal:"right",wrapText:c==="T"}},o))});
+  }
   // Solo se editan las celdas amarillas: todo lo demás (fórmulas y datos de la app) queda bloqueado.
   ws.eachRow({includeEmpty:true},row=>row.eachCell({includeEmpty:true},c=>{if(c.fill&&c.fill.fgColor&&c.fill.fgColor.argb==="FFFFF9DB")c.protection={locked:false}}));
   await ws.protect("",{selectLockedCells:true,selectUnlockedCells:true,formatColumns:true,formatRows:true,formatCells:false,autoFilter:true,sort:false});
