@@ -496,7 +496,11 @@ const cerrado=d=>HOY>cierreDe(d);
 const limite=()=>iso(addDays(parse(HOY),-DIAS_ATRAS));
 // Un pedido puede ser de un día (dia) o de un período (dia hasta "hasta", inclusive).
 const cubre=(a,d)=>a.dia&&a.dia<=d&&d<=(a.hasta||a.dia);
-const habilitado=(d,emp=ME)=>S.auts.some(a=>a.emp===emp&&cubre(a,d)&&a.estado==="ok");
+// Una autorización aprobada vale 48 horas desde que Administración la aprueba; después vence y hay que pedirla de nuevo.
+const HORAS_AUT=48;
+const venceAut=a=>a.res?new Date(new Date(a.res).getTime()+HORAS_AUT*3600e3):null;
+const vigente=a=>a.estado==="ok"&&!!a.res&&Date.now()<=venceAut(a).getTime();
+const habilitado=(d,emp=ME)=>S.auts.some(a=>a.emp===emp&&cubre(a,d)&&vigente(a));
 const pendiente=(d,emp=ME)=>S.auts.some(a=>a.emp===emp&&cubre(a,d)&&a.estado==="pend");
 // ---- Cierre de mes por persona ----
 // Cada uno cierra su mes cuando termina de cargar. Desde CIERRE_OBLIGA, para cargar un mes nuevo hay que haber cerrado el anterior.
@@ -603,7 +607,7 @@ function cerrarMes(mes){
 function avisoCarga(){if(EMP[ME].rol==="socio")return "";const ds=sinCargar(ME);if(racha(ds)<3)return "";
   return `<div class="alert slim" role="status"><span><b>Te faltan ${ds.length} ${ds.length===1?"día hábil":"días hábiles"} sin cargar.</b></span><button type="button" class="lnk" id="verF" aria-expanded="${!!S.verF}">${S.verF?"Ocultar":"Ver días"}</button>
     ${S.verF?`<div class="chips" style="flex-basis:100%">${ds.map(d=>`<button type="button" class="chip lnk" data-d="${d}">${fechaCorta(d)}</button>`).join("")}</div>
-    <div class="hint" style="flex-basis:100%">Tocá un día para cargarlo. Los de más de ${DIAS_ATRAS} días piden autorización.</div>`:""}</div>`}
+    <div class="hint" style="flex-basis:100%">Tocá un día para cargarlo. Los de más de ${DIAS_ATRAS} días piden autorización (cuando la aprueban, tenés 48 horas para cargarlos).</div>`:""}</div>`}
 // Tira con la semana (lunes a viernes). Verde: completo · naranja: falta · gris: feriado o futuro. Tocando un día se ve y se carga.
 function semana(){const off=S.sem||0;const lun=addDays(monday(parse(HOY)),off*7);const J=EMP[ME].jor;
   const dias=[0,1,2,3,4].map(i=>iso(addDays(lun,i)));const vie=parse(dias[4]);
@@ -1680,15 +1684,16 @@ function renderPedidos(){
   const ad=esAdmin(ME);
   const pend=S.auts.filter(a=>a.estado==="pend");const hechos=S.auts.filter(a=>a.estado!=="pend").slice(-12).reverse();
   const mios=S.auts.filter(a=>a.emp===ME&&a.tipo!=="vincular").slice(-8).reverse();
-  const est=a=>a.estado==="pend"?`<span class="pill ej">Esperando</span>`:`<span class="pill ${a.estado==="ok"?"f":"nf"}">${a.estado==="ok"?"Aprobado":"Rechazado"}</span>`;
+  const est=a=>a.estado==="pend"?`<span class="pill ej">Esperando</span>`:a.estado!=="ok"?`<span class="pill nf">Rechazado</span>`:(a.tipo&&a.tipo!=="dia"&&a.tipo!=="periodo")?`<span class="pill f">Aprobado</span>`:vigente(a)?`<span class="pill f">Aprobado</span>`:`<span class="pill nf">Vencido</span>`;
+  const venceTxt=a=>a.estado==="ok"&&a.dia&&a.res?(vigente(a)?` · Podés cargar hasta el ${venceAut(a).toLocaleString("es-AR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})} h`:" · Venció (pasaron 48 h): pedilo de nuevo"):"";
   const fila=(a,acc)=>`<div class="item">
       <div class="t">${esc(TIPO_P[a.tipo||"dia"])}</div><div class="hrs">${acc?"":est(a)}</div>
-      <div class="s">${a.tipo==="vincular"?"":esc(corto(a.emp))+" · "}${descPedido(a)}${a.motivo?". Motivo: "+esc(a.motivo):""}</div><div></div>
+      <div class="s">${a.tipo==="vincular"?"":esc(corto(a.emp))+" · "}${descPedido(a)}${a.motivo?". Motivo: "+esc(a.motivo):""}${acc?"":venceTxt(a)}</div><div></div>
       ${acc?`<div class="meta"><button class="btn ghost sm" data-r="${a.id}">Rechazar</button><button class="btn sm" data-ok="${a.id}">Aprobar</button></div>`:""}</div>`;
   app.innerHTML=`${cabecera("Pedidos","Pedidos")}${probarSel()}${nav()}
     <section class="cargado"><h2>Pedir un alta</h2><div class="hint">Los clientes y las actividades los da de alta Administración. Pedilos acá y te avisamos en esta misma pantalla.</div>
       <div class="dl"><button class="btn ghost" id="pcli">Pedir cliente nuevo</button><button class="btn ghost" id="pact">Pedir actividad nueva</button></div></section>
-    <section class="cargado"><h2>Pedir varios días atrasados</h2><div class="hint">Si te quedaron varios días sin cargar, pedí el período entero de una vez. Cuando Administración lo aprueba, se te habilitan todos esos días.</div>
+    <section class="cargado"><h2>Pedir varios días atrasados</h2><div class="hint">Si te quedaron varios días sin cargar, pedí el período entero de una vez. Cuando Administración lo aprueba, se te habilitan todos esos días durante 48 horas: cargalos en ese plazo.</div>
       <div class="dl"><button class="btn ghost" id="pper">Pedir un período</button></div>
       <div class="hint">Para cargar o editar un día de hace más de ${DIAS_ATRAS} días, entrá a “Agregar actividad” o “Ver y editar mis cargas” y tocá “Pedir autorización”.</div></section>
     <section class="cargado"><h2>Mis pedidos</h2>${mios.length?`<div class="list">${mios.map(a=>fila(a,false)).join("")}</div>`:`<div class="empty">Todavía no hiciste pedidos.</div>`}</section>
