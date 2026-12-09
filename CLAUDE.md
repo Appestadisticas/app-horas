@@ -20,8 +20,9 @@ Settings › Pages › Branch a `estable`. Actualizarla (`git branch -f estable 
 Procedimiento para el usuario: Claude Doc "App de horas: qué hacer si se rompe" (https://claude.ai/artifact/RpNniQuqBGEWwhxiXBwNxQ).
 
 ## Datos
-Firestore, colecciones: regs, config (cat, fer, emps, acceso, backup, avisos), auts, lics, cierres, perfiles.
-`config/acceso` = {owners, admins, permitidos} (mails). Entran solos los mails @estudioborrione.com.ar confirmados.
+Firestore, colecciones: regs, config (cat, fer, emps, acceso, backup, avisos, equiv), auts, lics, cierres, perfiles.
+`config/acceso` = {owners, admins, permitidos} (mails).
+`config/equiv` = {map: {"SERVICIO|INCIDENCIA": [tarea, subtarea]}, emps: {USUARIO: nombre}}: lo que Administración elige al importar el Excel de Estadísticas (Admin › Importar). Entran solos los mails @estudioborrione.com.ar confirmados.
 
 ## Usuario
 Español rioplatense, no técnico: explicar pasos simples, con rutas exactas de clics. No guardar contraseñas en archivos.
