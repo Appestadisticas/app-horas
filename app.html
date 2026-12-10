@@ -487,13 +487,14 @@ async function iniciar(){
 }
 
 // Índice de horas por persona y día; se rehace en cada render.
-// Reglas de carga: hasta 5 días para atrás; el mes se cierra el día 5 del mes siguiente (inclusive).
+// Reglas de carga: hasta 5 días hábiles para atrás; el mes se cierra el día 5 del mes siguiente (inclusive).
 // Para una fecha anterior se pide autorización a Administración (Virginia y Francisco). Los administradores no tienen límite.
 const DIAS_ATRAS=5,DIA_CIERRE=5;
 const esAdmin=e=>EMP[e].rol==="admin";
 const cierreDe=d=>{const[y,m]=d.split("-").map(Number);return iso(new Date(y,m,DIA_CIERRE))};
 const cerrado=d=>HOY>cierreDe(d);
-const limite=()=>iso(addDays(parse(HOY),-DIAS_ATRAS));
+// Límite de carga: ${DIAS_ATRAS} días HÁBILES para atrás (sin contar sábados, domingos ni feriados).
+const limite=()=>{let d=parse(HOY),n=0;while(n<DIAS_ATRAS){d=addDays(d,-1);const k=iso(d);if(!isWeekend(k)&&!FERIADOS[k])n++}return iso(d)};
 // Un pedido puede ser de un día (dia) o de un período (dia hasta "hasta", inclusive).
 const cubre=(a,d)=>a.dia&&a.dia<=d&&d<=(a.hasta||a.dia);
 // Una autorización aprobada vale 48 horas desde que Administración la aprueba; después vence y hay que pedirla de nuevo.
@@ -516,7 +517,7 @@ const puedeCerrar=(mes,emp=ME)=>cierraAlguien(emp)&&mes>=CIERRE_DESDE&&HOY>=ulti
 const mesSinCerrar=(emp=ME)=>{if(!cierraAlguien(emp))return null;for(let m=CIERRE_OBLIGA;m<HOY.slice(0,7);m=mesSig(m))if(!cierreMes(m,emp)&&!(ingDe(emp)&&ingDe(emp).slice(0,7)>m))return m;return null};
 const bloqueoCierre=(d,emp=ME)=>{const m=mesSinCerrar(emp);return m&&d.slice(0,7)>m?m:null};
 const puedeCargar=(d,emp=ME)=>d<=HOY&&(esAdmin(emp)||(!bloqueoCierre(d,emp)&&(habilitado(d,emp)||(d>=limite()&&!cerrado(d)))));
-const motivoBloqueo=d=>bloqueoCierre(d)?`primero tenés que cerrar ${mesTxt(bloqueoCierre(d))} (botón “Cerrar mes”)`:cerrado(d)?`${mesTxt(d.slice(0,7))} ya cerró (el ${DIA_CIERRE} del mes siguiente)`:`la fecha tiene más de ${DIAS_ATRAS} días`;
+const motivoBloqueo=d=>bloqueoCierre(d)?`primero tenés que cerrar ${mesTxt(bloqueoCierre(d))} (botón “Cerrar mes”)`:cerrado(d)?`${mesTxt(d.slice(0,7))} ya cerró (el ${DIA_CIERRE} del mes siguiente)`:`la fecha tiene más de ${DIAS_ATRAS} días hábiles`;
 let IDX={};
 function reindex(){armarFeriados();IDX={};for(const x of S.regs){const k=x.emp+"|"+x.dia;IDX[k]=(IDX[k]||0)+x.min}}
 const totDia=(d,emp=ME)=>IDX[emp+"|"+d]||0;
@@ -607,7 +608,7 @@ function cerrarMes(mes){
 function avisoCarga(){if(EMP[ME].rol==="socio")return "";const ds=sinCargar(ME);if(racha(ds)<3)return "";
   return `<div class="alert slim" role="status"><span><b>Te faltan ${ds.length} ${ds.length===1?"día hábil":"días hábiles"} sin cargar.</b></span><button type="button" class="lnk" id="verF" aria-expanded="${!!S.verF}">${S.verF?"Ocultar":"Ver días"}</button>
     ${S.verF?`<div class="chips" style="flex-basis:100%">${ds.map(d=>`<button type="button" class="chip lnk" data-d="${d}">${fechaCorta(d)}</button>`).join("")}</div>
-    <div class="hint" style="flex-basis:100%">Tocá un día para cargarlo. Los de más de ${DIAS_ATRAS} días piden autorización (cuando la aprueban, tenés 48 horas para cargarlos).</div>`:""}</div>`}
+    <div class="hint" style="flex-basis:100%">Tocá un día para cargarlo. Los de más de ${DIAS_ATRAS} días hábiles piden autorización (cuando la aprueban, tenés 48 horas para cargarlos).</div>`:""}</div>`}
 // Tira con la semana (lunes a viernes). Verde: completo · naranja: falta · gris: feriado o futuro. Tocando un día se ve y se carga.
 function semana(){const off=S.sem||0;const lun=addDays(monday(parse(HOY)),off*7);const J=EMP[ME].jor;
   const dias=[0,1,2,3,4].map(i=>iso(addDays(lun,i)));const vie=parse(dias[4]);
@@ -1519,7 +1520,7 @@ async function armarPlantilla(){
     ["5.","Antes de subir el archivo, revisá que Control diga «OK» en todas las filas cargadas."],
     ["6.","La plantilla está bloqueada: solo se puede escribir en las celdas amarillas. No pegues datos copiados de otro Excel; elegí de los desplegables o escribí."],
     ["Columnas"],
-    ["Fecha","Día de la tarea, dd/mm/aaaa. Valen las mismas reglas que en la app: hasta "+DIAS_ATRAS+" días para atrás y antes del cierre del mes."],
+    ["Fecha","Día de la tarea, dd/mm/aaaa. Valen las mismas reglas que en la app: hasta "+DIAS_ATRAS+" días hábiles para atrás y antes del cierre del mes."],
     ["Período","Año al que corresponde la tarea. Solo en las tareas anuales (Balance, DDJJ, Societario, etc.); en las demás queda vacío."],
     ["Horas","Horas.minutos de 15 en 15: 1.45 = 1 hora 45 minutos. De 0.15 a 12.00."],
     ["Comentario","Hasta 500 caracteres. Es obligatorio en Extras, Varios y las subtareas que no son de una tarea específica (Improductivo, Reunión con colaboradores, Cursos, etc.). La columna Control avisa si falta."],
@@ -1907,7 +1908,7 @@ function renderPedidos(){
       <div class="dl"><button class="btn ghost" id="pcli">Pedir cliente nuevo</button><button class="btn ghost" id="pact">Pedir actividad nueva</button></div></section>
     <section class="cargado"><h2>Pedir varios días atrasados</h2><div class="hint">Si te quedaron varios días sin cargar, pedí el período entero de una vez. Cuando Administración lo aprueba, se te habilitan todos esos días durante 48 horas: cargalos en ese plazo.</div>
       <div class="dl"><button class="btn ghost" id="pper">Pedir un período</button></div>
-      <div class="hint">Para cargar o editar un día de hace más de ${DIAS_ATRAS} días, entrá a “Agregar actividad” o “Ver y editar mis cargas” y tocá “Pedir autorización”.</div></section>
+      <div class="hint">Para cargar o editar un día de hace más de ${DIAS_ATRAS} días hábiles, entrá a “Agregar actividad” o “Ver y editar mis cargas” y tocá “Pedir autorización”.</div></section>
     <section class="cargado"><h2>Mis pedidos</h2>${mios.length?`<div class="list">${mios.map(a=>fila(a,false)).join("")}</div>`:`<div class="empty">Todavía no hiciste pedidos.</div>`}</section>
     ${ad?`<section class="cargado"><h2>Para aprobar</h2>${pend.length?`<div class="list">${pend.map(a=>fila(a,true)).join("")}</div>`:`<div class="empty">No hay pedidos pendientes.</div>`}
       ${CANEDIT||!DB?"":`<div class="note">Para aprobar altas y usuarios tu mail tiene que figurar como administrador. Pedíselo a Francisco.</div>`}</section>
@@ -1969,7 +1970,7 @@ function pedirActividad(){
   $("ps").focus()}
 function pedirEditar(x){
   const err=hoja("Pedir autorización para editar",`<div class="muted">${fechaCorta(x.dia)} · ${esc(x.cliente)} · ${esc(x.sub)} · ${fmt(x.min)} h</div>
-    <div class="hint">Pasaron más de ${DIAS_ATRAS} días (o el mes ya cerró). Administración tiene que habilitar el día para que lo puedas corregir.</div>
+    <div class="hint">Pasaron más de ${DIAS_ATRAS} días hábiles (o el mes ya cerró). Administración tiene que habilitar el día para que lo puedas corregir.</div>
     <div class="field"><label for="pm">Qué hay que corregir</label><textarea id="pm" rows="2"></textarea></div>`);
   document.getElementById("f").onsubmit=e=>{e.preventDefault();const m=document.getElementById("pm").value.trim();if(!m)return err("Contá brevemente qué hay que corregir.");
     S.auts.push({id:rid(),tipo:"editar",emp:ME,dia:x.dia,reg:`${x.cliente} · ${x.sub} · ${fmt(x.min)} h`,motivo:m,estado:"pend",ts:new Date().toISOString()});
@@ -2093,7 +2094,7 @@ function nuevaLicencia(propia){
   ["le","lt","ld","lh"].forEach(i=>$(i).onchange=prev);prev();
   $("f").onsubmit=ev=>{ev.preventDefault();const e=$("le").value,d=$("ld").value,h=$("lh").value;
     if(!e)return err("Elegí el empleado.");if(!d||!h)return err("Elegí desde y hasta.");if(h<d)return err("“Hasta” no puede ser antes que “Desde”.");
-    if(!esAdmin(ME)&&d<limite())return err(`Para una licencia que empezó hace más de ${DIAS_ATRAS} días, pedile a Administración que la cargue.`);
+    if(!esAdmin(ME)&&d<limite())return err(`Para una licencia que empezó hace más de ${DIAS_ATRAS} días hábiles, pedile a Administración que la cargue.`);
     if((parse(h)-parse(d))/864e5>400)return err("El período no puede pasar de 400 días.");
     const ds=dias();if(!ds.length)return err("No hay días hábiles libres en ese período.");
     const id=rid(),sub=$("lt").value,J=EMP[e].jor;
