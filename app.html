@@ -1,4 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.gstatic.com https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://app-horas-eb.firebaseapp.com; frame-src https://app-horas-eb.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="no-referrer">
+<script>/* Que nadie pueda meter la app adentro de otra página (para engañar clics) */if(window.top!==window.self){try{window.top.location=window.self.location}catch(e){document.documentElement.style.display="none"}}</script>
 <link rel="icon" type="image/png" href="icon-32.png">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.json">
@@ -419,6 +422,7 @@ function docsLocales(){
   for(const a of S.auts)out["auts/"+a.id]=a;
   for(const l of S.lics)out["lics/"+l.id]=l;
   for(const c of S.cierres)out["cierres/"+c.id]=c;
+  rolesLocales(out);
   return out;
 }
 const COLAS={};let PEND=0;
@@ -426,15 +430,21 @@ function estadoSync(){const e=document.getElementById("sync");if(e)e.hidden=!PEN
 function escribir(path,body){
   const prev=COLAS[path]||Promise.resolve();PEND++;estadoSync();
   const p=prev.then(()=>body?DB.doc(path).set(body):DB.doc(path).delete())
-    .catch(e=>{delete SYNC[path];console.error("guardar",path,e);
-      toast(e&&e.code==="quota_exceeded"?"La base está llena: avisale a Administración.":e&&e.code==="invalid_argument"?"No tenés permiso para guardar este cambio.":"No se pudo guardar en la nube. Revisá la conexión.")})
+    .catch(e=>{delete SYNC[path];console.error("guardar",path,e);if(path.startsWith("roles/"))return;
+      toast(e&&e.code==="quota_exceeded"?"La base está llena: avisale a Administración.":e&&(e.code==="invalid_argument"||e.code==="permission-denied")?"No tenés permiso para guardar este cambio.":"No se pudo guardar en la nube. Revisá la conexión.")})
     .finally(()=>{PEND--;estadoSync()});
   COLAS[path]=p;return p}
 function save(){
   if(!DB){try{localStorage.setItem(KEY,JSON.stringify({regs:S.regs,ferMes:S.ferMes,ferDias:S.ferDias,auts:S.auts,lics:S.lics,cierres:S.cierres,cat:S.cat,catVer:S.catVer,emps:EMPLEADOS,yo:ME}))}catch(e){}return}
   const L=docsLocales();
-  for(const[k,v]of Object.entries(L)){if(k.startsWith("config/")&&!CANEDIT)continue;const j=canon(v);if(SYNC[k]!==j){SYNC[k]=j;escribir(k,JSON.parse(j))}}
-  for(const k of Object.keys(SYNC))if(!(k in L)&&/^(regs|auts|lics|cierres)\//.test(k)){delete SYNC[k];escribir(k,null)}
+  // Quien no es administrador solo escribe lo suyo (la base rechaza lo demás): pedidos y cierres, solo nuevos.
+  const todo=CANEDIT||(REAL&&EMP[REAL]&&esAdmin(REAL));
+  const puede=(k,v,nuevo)=>{if(todo)return true;if(/^(config|roles)\//.test(k))return false;
+    if(k.startsWith("auts/"))return nuevo&&v&&(v.emp===REAL||(v.tipo==="vincular"&&v.uid===UID));
+    if(k.startsWith("cierres/")&&!nuevo)return false;
+    return !!REAL&&(!v||v.emp===REAL)};
+  for(const[k,v]of Object.entries(L)){if(k.startsWith("config/")&&!CANEDIT)continue;const j=canon(v);if(SYNC[k]!==j){if(!puede(k,v,!(k in SYNC)))continue;SYNC[k]=j;escribir(k,JSON.parse(j))}}
+  for(const k of Object.keys(SYNC))if(!(k in L)&&(/^(regs|auts|lics|cierres)\//.test(k)||(CANEDIT&&ROLES_OK&&k.startsWith("roles/")))){if(!todo&&!(REAL&&k.startsWith("regs/"+slug(REAL)+"__")))continue;delete SYNC[k];escribir(k,null)}
 }
 // Si llega un cambio de otro mientras alguien escribe o tiene una ventana abierta, se redibuja al terminar.
 let RENDER_PEND=false;
@@ -447,13 +457,13 @@ function onRegs(snap){
   for(const k of Object.keys(SYNC))if(k.startsWith("regs/")&&!vistos.has(k))delete SYNC[k];
   S.regs=regs;listo("regs");
 }
-function onConfig(snap){
+function onConfig(snap,listoBase){
   for(const d of snap.docs){const b=d.data();if(!b)continue;SYNC["config/"+d.id]=canon(b);
     if(d.id==="cat"&&Array.isArray(b.serv)&&Array.isArray(b.cli))S.cat={serv:JSON.parse(JSON.stringify(b.serv)),cli:b.cli.map(c=>Object.assign({n:c.n,g:c.g||"",act:c.act!==false},Array.isArray(c.sinT)&&c.sinT.length?{sinT:c.sinT.slice()}:{})),...(Array.isArray(b.per)?{per:b.per.map(String)}:{})};
     if(d.id==="fer"){S.ferMes=Object.assign({},b.ferMes||{});S.ferDias=Object.assign({},b.dias||{})}
     if(d.id==="emps"&&Array.isArray(b.list))aplicarEmps(JSON.parse(JSON.stringify(b.list)));
     if(d.id==="equiv")EQUIV={map:Object.assign({},b.map||{}),emps:Object.assign({},b.emps||{})};if(d.id==="backup")BACKUP=b;if(d.id==="avisos")AVISOS=b}
-  normalizarCat();listo("config");
+  normalizarCat();if(listoBase){suscribir();listo("config")}
 }
 const onCol=(campo,nombre)=>snap=>{const out=[],vistos=new Set();for(const d of snap.docs){const b=d.data();if(!b)continue;const k=nombre+"/"+d.id;vistos.add(k);SYNC[k]=canon(b);out.push(Object.assign({},b,{id:d.id}))}
   for(const k of Object.keys(SYNC))if(k.startsWith(nombre+"/")&&!vistos.has(k))delete SYNC[k];
@@ -477,13 +487,55 @@ async function iniciar(){
   if(!db){cargarLocal();render();return}
   DB=db;USR=await use("user");
   try{UID=USR?await USR.id():null;OWNER=USR?await USR.isOwner():false;CANEDIT=USR?await USR.canEdit():false}catch(e){}
-  const fin=e=>{console.error(e);if(e&&e.code==="revoked"){toast("Se cortó el acceso a la base. Recargá la página.")}};
+  // Configuración que necesitan todos (cada documento por separado: la base no deja leer el resto a los empleados).
+  const CONF_BASE=["cat","fer","emps","equiv"],vino=new Set();
+  for(const id of CONF_BASE)DB.doc("config/"+id).onSnapshot(d=>{vino.add(id);onConfig({docs:d.exists?[d]:[]},CONF_BASE.every(x=>vino.has(x)))},finDB);
+}
+// Error de la base: el detalle queda solo en la consola; en pantalla, un mensaje simple.
+function finDB(e){console.error(e);toast(e&&e.code==="permission-denied"?"No tenés acceso a esos datos. Si te parece un error, avisale a Administración.":"Se cortó la conexión con la base. Recargá la página.")}
+// Qué datos baja cada uno (la base también lo controla con firestore.rules):
+// administración, socios y quien manda avisos: todo; líder: su área; empleado: lo suyo; cuenta sin vincular: solo su pedido.
+let ALCANCE=null,DESUSC=[],REINTENTOS=0;
+function alcanceDe(){
+  const e=EMPLEADOS.find(x=>x.uid&&x.uid===UID);
+  if(!e)return CANEDIT?{todo:true}:{vinc:true};
+  if(CANEDIT||["admin","socio"].includes(e.rol)||VEN_AVISOS.includes(e.nombre))return {todo:true};
+  return {ver:visibles(e.nombre).map(x=>x.nombre).slice(0,30)};
+}
+function suscribir(){
+  const a=alcanceDe(),k=JSON.stringify(a);if(k===ALCANCE)return;ALCANCE=k;
+  DESUSC.forEach(f=>{try{f()}catch(e){}});DESUSC=[];
   const desde=listaMeses().slice(-1)[0];
-  DB.collection("regs").where("mes",">=",desde).onSnapshot(onRegs,fin);
-  DB.collection("config").onSnapshot(onConfig,fin);
-  DB.collection("auts").onSnapshot(onCol("auts","auts"),fin);
-  DB.collection("lics").onSnapshot(onCol("lics","lics"),fin);
-  DB.collection("cierres").onSnapshot(onCol("cierres","cierres"),fin);
+  // Si la base todavía no tiene el rol de esta cuenta (recién vinculada), reintenta unos segundos después.
+  const on=(q,fn)=>DESUSC.push(q.onSnapshot(fn,e=>{if(e&&e.code==="permission-denied"&&REINTENTOS<4){REINTENTOS++;setTimeout(()=>{ALCANCE=null;suscribir()},3000*REINTENTOS);return}finDB(e)}));
+  const vacio=fn=>fn({docs:[]});
+  if(a.todo){
+    on(DB.collection("regs").where("mes",">=",desde),onRegs);
+    for(const c of ["auts","lics","cierres"])on(DB.collection(c),onCol(c,c));
+    for(const id of ["backup","avisos"])on(DB.doc("config/"+id),d=>onConfig({docs:d.exists?[d]:[]}));
+    if(CANEDIT)on(DB.collection("roles"),onRoles);
+  }else if(a.ver){
+    const f=c=>DB.collection(c).where("emp","in",a.ver);
+    on(f("regs"),snap=>onRegs({docs:snap.docs.filter(d=>((d.data()||{}).mes||"")>=desde)}));
+    for(const c of ["auts","lics","cierres"])on(f(c),onCol(c,c));
+  }else{
+    vacio(onRegs);vacio(onCol("lics","lics"));vacio(onCol("cierres","cierres"));
+    on(DB.collection("auts").where("uid","==",UID),onCol("auts","auts"));
+  }
+}
+// roles/<uid>: lo que la base usa para saber qué puede ver cada cuenta. Lo mantiene la app de los administradores.
+function onRoles(snap){
+  const vistos=new Set();
+  for(const d of snap.docs){const k="roles/"+d.id;vistos.add(k);SYNC[k]=canon(d.data())}
+  for(const k of Object.keys(SYNC))if(k.startsWith("roles/")&&!vistos.has(k))delete SYNC[k];
+  ROLES_OK=true;if(["regs","config","auts","lics","cierres"].every(x=>LLEGO.has(x)))save();
+}
+let ROLES_OK=false;
+function rolesLocales(out){
+  if(!CANEDIT||!ROLES_OK)return;
+  for(const e of EMPLEADOS){if(!e.uid)continue;
+    const todo=["admin","socio"].includes(e.rol)||VEN_AVISOS.includes(e.nombre);
+    out["roles/"+e.uid]={nombre:e.nombre,rol:e.rol||"emp",area:e.area||"",todo,ver:todo?[]:visibles(e.nombre).map(x=>x.nombre).slice(0,30)}}
 }
 
 // Índice de horas por persona y día; se rehace en cada render.

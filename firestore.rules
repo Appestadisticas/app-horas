@@ -1,34 +1,92 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Quién puede entrar: mail confirmado y anotado en config/acceso (o del dominio del estudio).
+    // ---------- Quién es quién ----------
+    // Entran: mail confirmado del estudio (@estudioborrione.com.ar) o anotado en config/acceso.
     function acceso() { return get(/databases/$(database)/documents/config/acceso).data; }
     function mail() { return request.auth.token.email.lower(); }
     function logueado() { return request.auth != null && request.auth.token.email_verified == true; }
-    function permitido() {
-      return logueado() && (mail().matches('.*@estudioborrione[.]com[.]ar$')
-        || mail() in acceso().get('permitidos', []) || esAdmin());
-    }
+    function delEstudio() { return mail().matches('.*@estudioborrione[.]com[.]ar$'); }
     function esAdmin() {
       return logueado() && (mail() in acceso().get('owners', []) || mail() in acceso().get('admins', []));
     }
+    function permitido() {
+      return logueado() && (delEstudio() || mail() in acceso().get('permitidos', []) || esAdmin());
+    }
+    // roles/<uid>: {nombre, rol, area, todo, ver:[nombres]}. Lo escribe la app de un administrador
+    // cada vez que guarda Usuarios (y al vincular una cuenta). Sin ese documento, la persona no ve datos de nadie.
+    function rolDoc() { return /databases/$(database)/documents/roles/$(request.auth.uid); }
+    function tieneRol() { return permitido() && exists(rolDoc()); }
+    function yo() { return get(rolDoc()).data; }
+    // Ve todo: administradores, socios y quien manda los avisos de "Sin cargar".
+    function veTodo() { return esAdmin() || (tieneRol() && yo().get('todo', false) == true); }
+    // Cambia datos de otros: solo administradores.
+    function escribeTodo() { return esAdmin() || (tieneRol() && yo().get('rol', '') == 'admin'); }
+    function esMio(emp) { return tieneRol() && emp == yo().nombre; }
+    // Empleado: lo suyo. Líder: su área. Socio y administración: todo.
+    function puedeVer(emp) { return veTodo() || (tieneRol() && (emp == yo().nombre || emp in yo().get('ver', []))); }
 
-    // La lista de acceso solo la cambian los dueños (o desde la consola de Firebase).
+    // ---------- Lista de acceso ----------
+    // La leen y cambian solo los dueños/administradores (o desde la consola de Firebase).
     match /config/acceso {
-      allow read: if permitido();
+      allow read: if esAdmin();
       // Primera vez: el primero (mail del estudio) que la crea queda como único dueño.
-      allow create: if logueado() && mail().matches('.*@estudioborrione[.]com[.]ar$')
-        && request.resource.data.owners == [mail()];
+      allow create: if logueado() && delEstudio() && request.resource.data.owners == [mail()];
       allow update, delete: if logueado() && mail() in acceso().get('owners', []);
     }
-    // Configuración: catálogo, feriados, empleados, avisos, backup. Leen todos, cambian los admins.
-    match /config/{id} { allow read: if permitido(); allow write: if esAdmin() && id != 'acceso'; }
-    // Cargas de horas, pedidos, licencias y cierres.
-    match /regs/{id} { allow read, write: if permitido(); }
-    match /auts/{id} { allow read, write: if permitido(); }
-    match /lics/{id} { allow read, write: if permitido(); }
-    match /cierres/{id} { allow read, write: if permitido(); }
-    // Perfil mínimo (mail) para que Administración vea quién pide vincularse.
-    match /perfiles/{uid} { allow read: if permitido(); allow write: if logueado() && request.auth.uid == uid; }
+    // ---------- Configuración ----------
+    // cat (clientes y tareas), fer (feriados), emps (personal), equiv (importar Excel): la necesitan todos.
+    // backup, avisos y el resto: solo quien ve todo. Cambian solo los administradores.
+    match /config/{id} {
+      allow read: if permitido() && (id in ['cat', 'fer', 'emps', 'equiv'] || veTodo());
+      allow write: if esAdmin() && id != 'acceso';
+    }
+    // ---------- Roles ----------
+    match /roles/{uid} {
+      allow read: if logueado() && (request.auth.uid == uid || esAdmin());
+      allow write: if esAdmin();
+    }
+    // ---------- Horas cargadas (un documento por persona y mes) ----------
+    match /regs/{id} {
+      allow read: if puedeVer(resource.data.emp);
+      allow create: if escribeTodo()
+        || (esMio(request.resource.data.emp) && request.resource.data.items is list && request.resource.data.items.size() < 3000);
+      allow update: if escribeTodo()
+        || (esMio(resource.data.emp) && esMio(request.resource.data.emp) && request.resource.data.items is list && request.resource.data.items.size() < 3000);
+      allow delete: if escribeTodo() || esMio(resource.data.emp);
+    }
+    // ---------- Pedidos ----------
+    // Cada uno pide para sí (siempre "pendiente"); aprobar, rechazar o borrar: solo administración.
+    match /auts/{id} {
+      allow read: if puedeVer(resource.data.emp) || (logueado() && resource.data.get('uid', '') == request.auth.uid);
+      allow create: if escribeTodo()
+        || (permitido() && request.resource.data.estado == 'pend'
+            && !('res' in request.resource.data) && !('por' in request.resource.data)
+            && (esMio(request.resource.data.emp)
+                || (request.resource.data.tipo == 'vincular' && request.resource.data.uid == request.auth.uid)));
+      allow update, delete: if escribeTodo();
+    }
+    // ---------- Licencias ----------
+    match /lics/{id} {
+      allow read: if puedeVer(resource.data.emp);
+      allow create: if escribeTodo() || esMio(request.resource.data.emp);
+      allow update: if escribeTodo() || (esMio(resource.data.emp) && esMio(request.resource.data.emp));
+      allow delete: if escribeTodo() || esMio(resource.data.emp);
+    }
+    // ---------- Cierres de mes ----------
+    // Cada uno cierra su mes; reabrir o corregir: solo administración.
+    match /cierres/{id} {
+      allow read: if puedeVer(resource.data.emp);
+      allow create: if escribeTodo() || esMio(request.resource.data.emp);
+      allow update, delete: if escribeTodo();
+    }
+    // ---------- Perfil mínimo (mail) para que Administración vea quién pide vincularse ----------
+    match /perfiles/{uid} {
+      allow read: if logueado() && (request.auth.uid == uid || escribeTodo());
+      allow write: if logueado() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['email', 'visto'])
+        && request.resource.data.email == request.auth.token.email;
+    }
+    // Todo lo demás: cerrado.
   }
 }

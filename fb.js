@@ -25,14 +25,27 @@
     if(c.includes("weak-password"))return "La contraseña tiene que tener al menos 6 caracteres.";
     if(c.includes("invalid-email"))return "Revisá el mail.";
     if(c.includes("too-many-requests"))return "Demasiados intentos. Esperá unos minutos.";
-    return "No se pudo: "+(e&&e.message||e);}
+    if(c.includes("network"))return "No hay conexión. Revisá internet y probá de nuevo.";
+    console.error(e); // el detalle técnico queda solo en la consola, no en pantalla
+    return "No se pudo. Probá de nuevo en un rato.";}
+  const escH=t=>String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+  // ---- Bloqueo por intentos fallidos: 3 errores seguidos en este navegador = 1 minuto sin poder probar ----
+  // (Firebase además frena del lado del servidor a quien prueba muchas contraseñas: "too-many-requests".)
+  const MAX_INT=3,BLOQ_MS=60*1000,KINT="fbIntentos";
+  const leerInt=()=>{try{return JSON.parse(localStorage.getItem(KINT)||"{}")}catch(e){return {}}};
+  const guardarInt=o=>{try{localStorage.setItem(KINT,JSON.stringify(o))}catch(e){}};
+  const restaBloq=()=>{const o=leerInt();return o.hasta&&o.hasta>Date.now()?Math.ceil((o.hasta-Date.now())/1000):0};
+  function fallo(){const o=leerInt();o.n=(o.n||0)+1;if(o.n>=MAX_INT){o.n=0;o.hasta=Date.now()+BLOQ_MS}guardarInt(o);return o.hasta&&o.hasta>Date.now()}
+  const okInt=()=>{try{localStorage.removeItem(KINT)}catch(e){}};
+  const claveFuerte=p=>p.length>=8&&/[A-Za-z]/.test(p)&&/[0-9]/.test(p);
 
   function pantalla(modo, msg){
     let d=document.getElementById("fbLogin");
     if(!d){const s=document.createElement("style");s.textContent=css;document.head.appendChild(s);d=document.createElement("div");d.id="fbLogin";document.body.appendChild(d)}
     const u=auth&&auth.currentUser;
     if(modo==="verificar"){
-      d.innerHTML=`<div class="c"><h1>Confirmá tu mail</h1><p>Te mandamos un mail a <b>${u.email}</b>. Abrí el link que llega (mirá también en Spam) y después tocá “Ya lo confirmé”.</p>
+      d.innerHTML=`<div class="c"><h1>Confirmá tu mail</h1><p>Te mandamos un mail a <b>${escH(u.email)}</b>. Abrí el link que llega (mirá también en Spam) y después tocá “Ya lo confirmé”.</p>
       <div class="ok" id="m">${msg||""}</div><button id="b1">Ya lo confirmé</button><button class="l" id="b2">Reenviar el mail</button><button class="l" id="b3">Salir</button></div>`;
       d.querySelector("#b1").onclick=async()=>{await u.reload();if(auth.currentUser.emailVerified){await auth.currentUser.getIdToken(true);location.reload()}else d.querySelector("#m").textContent="Todavía no figura confirmado."};
       d.querySelector("#b2").onclick=async()=>{try{await u.sendEmailVerification();d.querySelector("#m").textContent="Listo, te lo mandamos de nuevo."}catch(e){d.querySelector("#m").textContent=err(e)}};
@@ -47,15 +60,30 @@
       <button id="b1">${alta?"Crear cuenta":"Entrar"}</button>
       <button class="l" id="b2">${alta?"Ya tengo cuenta":"Es mi primera vez: crear cuenta"}</button>
       ${alta?"":`<button class="l" id="b3">Me olvidé la contraseña</button>`}</div>`;
-    const m=d.querySelector("#m"),fm=d.querySelector("#fm"),fp=d.querySelector("#fp");
-    const go=async()=>{m.className="e";m.textContent="";const em=fm.value.trim(),pw=fp.value;if(!em||!pw){m.textContent="Completá mail y contraseña.";return}
+    const m=d.querySelector("#m"),fm=d.querySelector("#fm"),fp=d.querySelector("#fp"),b1=d.querySelector("#b1");
+    let reloj=null;
+    const cuenta=()=>{const r=restaBloq();if(r>0){b1.disabled=true;b1.style.opacity=".5";m.className="e";m.textContent="Pusiste mal la contraseña "+MAX_INT+" veces. Esperá "+r+" segundos para volver a probar.";if(!reloj)reloj=setInterval(cuenta,1000)}
+      else{if(reloj){clearInterval(reloj);reloj=null;b1.disabled=false;b1.style.opacity="";m.textContent=""}}};
+    if(!alta)cuenta();
+    const go=async()=>{if(!alta&&restaBloq()>0){cuenta();return}
+      m.className="e";m.textContent="";const em=fm.value.trim(),pw=fp.value;if(!em||!pw){m.textContent="Completá mail y contraseña.";return}
+      if(alta&&!claveFuerte(pw)){m.textContent="La contraseña tiene que tener al menos 8 caracteres, con letras y números.";return}
       const fk=d.querySelector("#fk");try{if(fk.checked)localStorage.removeItem("fbNoMantener");else localStorage.setItem("fbNoMantener","1")}catch(e){}
       try{await auth.setPersistence(fk.checked?firebase.auth.Auth.Persistence.LOCAL:firebase.auth.Auth.Persistence.SESSION)}catch(e){}
-      try{if(alta){const r=await auth.createUserWithEmailAndPassword(em,pw);await r.user.sendEmailVerification()}else await auth.signInWithEmailAndPassword(em,pw)}catch(e){m.textContent=err(e)}};
+      b1.disabled=true;
+      try{if(alta){const r=await auth.createUserWithEmailAndPassword(em,pw);await r.user.sendEmailVerification()}else{await auth.signInWithEmailAndPassword(em,pw);okInt()}}
+      catch(e){const c=(e&&e.code)||"";
+        if(!alta&&(c.includes("invalid-credential")||c.includes("wrong-password")||c.includes("user-not-found")||c.includes("invalid-email"))){
+          if(fallo()){b1.disabled=false;cuenta();return}
+          const q=MAX_INT-(leerInt().n||0);m.textContent=err(e)+(q===1?" Te queda 1 intento antes de esperar un minuto.":" Te quedan "+q+" intentos.")}
+        else m.textContent=err(e)}
+      b1.disabled=restaBloq()>0};
     d.querySelector("#b1").onclick=go;fp.onkeydown=e=>{if(e.key==="Enter")go()};
     d.querySelector("#b2").onclick=()=>pantalla(alta?"entrar":"alta");
     const b3=d.querySelector("#b3");if(b3)b3.onclick=async()=>{const em=fm.value.trim();if(!em){m.textContent="Escribí tu mail arriba y tocá de nuevo.";return}
-      try{await auth.sendPasswordResetEmail(em);m.className="ok";m.textContent="Te mandamos un mail para elegir una contraseña nueva."}catch(e){m.textContent=err(e)}};
+      // Mismo mensaje exista o no la cuenta: así nadie puede averiguar qué mails están registrados.
+      try{await auth.sendPasswordResetEmail(em)}catch(e){if(String(e&&e.code).includes("network")){m.textContent=err(e);return}}
+      m.className="ok";m.textContent="Si ese mail tiene cuenta, te llega un mail para elegir una contraseña nueva (mirá también en Spam)."};
   }
 
   function iniciar(){
