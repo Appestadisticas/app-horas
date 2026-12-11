@@ -494,12 +494,12 @@ async function iniciar(){
 // Error de la base: el detalle queda solo en la consola; en pantalla, un mensaje simple.
 function finDB(e){console.error(e);toast(e&&e.code==="permission-denied"?"No tenés acceso a esos datos. Si te parece un error, avisale a Administración.":"Se cortó la conexión con la base. Recargá la página.")}
 // Qué datos baja cada uno (la base también lo controla con firestore.rules):
-// administración, socios y quien manda avisos: todo; líder: su área; empleado: lo suyo; cuenta sin vincular: solo su pedido.
+// administración, socios, líderes (en Reportes ven a todos) y quien manda avisos: todo; empleado: lo suyo; cuenta sin vincular: solo su pedido.
 let ALCANCE=null,DESUSC=[],REINTENTOS=0;
 function alcanceDe(){
   const e=EMPLEADOS.find(x=>x.uid&&x.uid===UID);
   if(!e)return CANEDIT?{todo:true}:{vinc:true};
-  if(CANEDIT||["admin","socio"].includes(e.rol)||VEN_AVISOS.includes(e.nombre))return {todo:true};
+  if(CANEDIT||["admin","socio","lider"].includes(e.rol)||VEN_AVISOS.includes(e.nombre))return {todo:true};
   return {ver:visibles(e.nombre).map(x=>x.nombre).slice(0,30)};
 }
 function suscribir(){
@@ -534,7 +534,7 @@ let ROLES_OK=false;
 function rolesLocales(out){
   if(!CANEDIT||!ROLES_OK)return;
   for(const e of EMPLEADOS){if(!e.uid)continue;
-    const todo=["admin","socio"].includes(e.rol)||VEN_AVISOS.includes(e.nombre);
+    const todo=["admin","socio","lider"].includes(e.rol)||VEN_AVISOS.includes(e.nombre);
     out["roles/"+e.uid]={nombre:e.nombre,rol:e.rol||"emp",area:e.area||"",todo,ver:todo?[]:visibles(e.nombre).map(x=>x.nombre).slice(0,30)}}
 }
 

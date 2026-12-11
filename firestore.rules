@@ -18,12 +18,12 @@ service cloud.firestore {
     function rolDoc() { return /databases/$(database)/documents/roles/$(request.auth.uid); }
     function tieneRol() { return permitido() && exists(rolDoc()); }
     function yo() { return get(rolDoc()).data; }
-    // Ve todo: administradores, socios y quien manda los avisos de "Sin cargar".
+    // Ve todo (todo=true): administradores, socios, líderes y quien manda los avisos de "Sin cargar".
     function veTodo() { return esAdmin() || (tieneRol() && yo().get('todo', false) == true); }
     // Cambia datos de otros: solo administradores.
     function escribeTodo() { return esAdmin() || (tieneRol() && yo().get('rol', '') == 'admin'); }
     function esMio(emp) { return tieneRol() && emp == yo().nombre; }
-    // Empleado: lo suyo. Líder: su área. Socio y administración: todo.
+    // Empleado: lo suyo. Líderes, socios y administración: todo (ver = lista por si algún rol queda limitado).
     function puedeVer(emp) { return veTodo() || (tieneRol() && (emp == yo().nombre || emp in yo().get('ver', []))); }
 
     // ---------- Lista de acceso ----------
