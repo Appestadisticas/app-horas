@@ -46,13 +46,14 @@
     const u=auth&&auth.currentUser;
     if(modo==="verificar"){
       d.innerHTML=`<div class="c"><h1>Confirmá tu mail</h1><p>Te mandamos un mail a <b>${escH(u.email)}</b>. Abrí el link que llega (mirá también en Spam) y después tocá “Ya lo confirmé”.</p>
+      <p>Después: si tu mail está cargado en la lista del personal, entrás directo. Si no, elegís tu nombre y tenés que <b>esperar a que Administración apruebe tu cuenta</b>.</p>
       <div class="ok" id="m">${msg||""}</div><button id="b1">Ya lo confirmé</button><button class="l" id="b2">Reenviar el mail</button><button class="l" id="b3">Salir</button></div>`;
       d.querySelector("#b1").onclick=async()=>{await u.reload();if(auth.currentUser.emailVerified){await auth.currentUser.getIdToken(true);location.reload()}else d.querySelector("#m").textContent="Todavía no figura confirmado."};
       d.querySelector("#b2").onclick=async()=>{try{await u.sendEmailVerification();d.querySelector("#m").textContent="Listo, te lo mandamos de nuevo."}catch(e){d.querySelector("#m").textContent=err(e)}};
       d.querySelector("#b3").onclick=()=>auth.signOut().then(()=>location.reload());
       return;}
     const alta=modo==="alta";
-    d.innerHTML=`<div class="c"><h1>Carga de horas</h1><p>${alta?"Creá tu cuenta con tu mail del estudio.":"Entrá con tu mail y contraseña."}</p>
+    d.innerHTML=`<div class="c"><h1>Carga de horas</h1><p>${alta?"Creá tu cuenta con tu mail del estudio. Son 3 pasos: 1) creás la cuenta, 2) confirmás el mail con el link que te llega, 3) entrás. Si tu mail no está en la lista del personal, en el paso 3 Administración tiene que aprobar tu cuenta.":"Entrá con tu mail y contraseña."}</p>
       <label for="fm">Mail</label><input id="fm" type="email" autocomplete="email">
       <label for="fp">Contraseña</label><input id="fp" type="password" autocomplete="${alta?"new-password":"current-password"}">
       <label style="display:flex;align-items:center;gap:8px;font-weight:400;margin-top:10px"><input type="checkbox" id="fk" style="width:auto;margin:0" ${(()=>{try{return localStorage.getItem("fbNoMantener")?"":"checked"}catch(e){return "checked"}})()}> Mantener sesión iniciada</label>
