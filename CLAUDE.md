@@ -23,6 +23,7 @@ Procedimiento para el usuario: Claude Doc "App de horas: qué hacer si se rompe"
 Firestore, colecciones: regs, config (cat, fer, emps, acceso, backup, avisos, equiv), auts, lics, cierres, perfiles.
 `config/acceso` = {owners, admins, permitidos} (mails). Entran solos los mails @estudioborrione.com.ar confirmados.
 `roles/<uid>` = {nombre, rol, area, todo, ver}: lo escribe solo la app de un administrador (al guardar Usuarios o abrir la app). Las reglas lo usan para que cada empleado baje solo lo suyo y líderes, socios y administración todo (los líderes solo leen; cambiar datos de otros es solo de administración). La app pide a la base solo lo que cada uno puede ver (`suscribir()` en app.html); si se cambian las reglas, hay que mantener las dos cosas iguales.
+`altas/<mail>` = mismo formato que roles: la app de un administrador lo prepara para cada empleado activo sin cuenta, con su mail de Usuarios (o nombre.apellido@ si no tiene). Si ese mail crea su cuenta y la confirma, la app le crea su propio `roles/<uid>` (copia exacta, lo controlan las reglas) y entra sin aprobación; la próxima vez que un administrador abre la app, la vincula en Usuarios y borra el alta. Si el mail no coincide, sigue el pedido "vincular" manual.
 Inicio de sesión: 3 intentos fallidos = 1 minuto bloqueado (fb.js, por navegador).
 `config/equiv` = {map: {"SERVICIO|INCIDENCIA": [tarea, subtarea]}, emps: {USUARIO: nombre}}: lo que Administración elige al importar el Excel de Estadísticas (Admin › Importar).
 

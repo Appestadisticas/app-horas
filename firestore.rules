@@ -45,6 +45,16 @@ service cloud.firestore {
     match /roles/{uid} {
       allow read: if logueado() && (request.auth.uid == uid || esAdmin());
       allow write: if esAdmin();
+      // Alta automática: si el mail confirmado de la cuenta está en altas/<mail> (lo prepara Administración
+      // desde Usuarios), la cuenta puede crearse su propio rol, copiado tal cual. No puede cambiarlo después.
+      allow create: if permitido() && request.auth.uid == uid
+        && exists(/databases/$(database)/documents/altas/$(mail()))
+        && request.resource.data == get(/databases/$(database)/documents/altas/$(mail())).data;
+    }
+    // ---------- Altas automáticas: empleados sin cuenta, por mail ----------
+    match /altas/{correo} {
+      allow read: if logueado() && (correo == mail() || esAdmin());
+      allow write: if esAdmin();
     }
     // ---------- Horas cargadas (un documento por persona y mes) ----------
     match /regs/{id} {
