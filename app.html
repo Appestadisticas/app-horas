@@ -342,7 +342,18 @@ const EMP_BASE=[
   ["Ramos, Sofía","Laboral","lider",8],["Allasino, Daiana","Laboral","emp",8],["Botasso, Luciana","Laboral","emp",5],["Ballatore, Maribel","Laboral","emp",8],["Artunduaga, Mónica","Laboral","emp",8]
 ].map(([nombre,area,rol,h])=>({nombre,area,rol,jor:h*60,act:true}));
 let EMPLEADOS=[],EMP={};
-function aplicarEmps(list){EMPLEADOS=list.map(e=>Object.assign({act:true},e));EMP=Object.fromEntries(EMPLEADOS.map(e=>[e.nombre,e]))}
+// Personas que trabajan en dos áreas (mitad y mitad). Se aplica una sola vez: después se cambia en Admin > Usuarios (campo "otras").
+const AREAS_DOBLES={"Holdermans, Adriana":["Impuestos anuales","Contabilidad"],"Yamin, Bruno":["Impuestos mensuales","Contabilidad"],"Saieg, Camila":["Impuestos mensuales","Laboral"]};
+function aplicarEmps(list){EMPLEADOS=list.map(e=>Object.assign({act:true},e));
+  for(const e of EMPLEADOS){const d=AREAS_DOBLES[e.nombre];if(d&&e.otras===undefined){if(!d.includes(e.area))e.area=d[0];e.otras=d.filter(a=>a!==e.area)}}
+  EMP=Object.fromEntries(EMPLEADOS.map(e=>[e.nombre,e]))}
+// Áreas de una persona: la principal (area) y las otras en las que también trabaja (otras).
+const areasDe=e=>e?[e.area].concat((e.otras||[]).filter(a=>a&&a!==e.area)):[];
+const enArea=(e,a)=>areasDe(e).includes(a);
+const areasTxt=e=>areasDe(e).join(" y ");
+// Área de una carga: si la persona está en varias áreas, la que corresponde a la tarea (ej. CONTABILIDAD → Contabilidad); si no, la principal.
+const TAREA_AREA={"IMPOSITIVO MENSUAL":"Impuestos mensuales","IMPOSITIVO ANUAL":"Impuestos anuales","CONTABILIDAD":"Contabilidad","LABORAL":"Laboral"};
+const areaReg=x=>{const e=EMP[x.emp];if(!e)return "";const as=areasDe(e);if(as.length>1&&as.includes(TAREA_AREA[x.tarea]))return TAREA_AREA[x.tarea];return e.area};
 aplicarEmps(EMP_BASE);
 const AREAS=["Administración","Contabilidad","Impuestos anuales","Impuestos mensuales","Laboral","Socios"];
 const ROL_TXT={socio:"Socio",admin:"Administrador",lider:"Líder",emp:"Empleado"};
@@ -623,7 +634,7 @@ const incompleto=(d,emp=ME)=>faltaDia(d,emp)>0;
 const diaCorto=d=>{const x=parse(d);return DIAS[(x.getDay()+6)%7]+" "+x.getDate()};
 // En Reportes los líderes ven a todos (como socios y administradores); en lo demás, solo su área.
 const visiblesRep=v=>{const e=EMP[v];return e.rol==="lider"?EMPLEADOS.filter(x=>x.act!==false||x.nombre===v):visibles(v)};
-const visibles=v=>{const e=EMP[v];const A=EMPLEADOS.filter(x=>x.act!==false||x.nombre===v);return e.rol==="admin"||e.rol==="socio"?A:e.rol==="lider"?A.filter(x=>x.area===e.area):[e]};
+const visibles=v=>{const e=EMP[v];const A=EMPLEADOS.filter(x=>x.act!==false||x.nombre===v);return e.rol==="admin"||e.rol==="socio"?A:e.rol==="lider"?A.filter(x=>areasDe(e).some(a=>enArea(x,a))):[e]};
 const puedeDescargar=v=>EMP[v].rol!=="emp";
 
 const app=document.getElementById("app");
@@ -768,12 +779,12 @@ function renderInicio(){
   const car=fil.reduce((t,x)=>t+x.car,0),esp=fil.reduce((t,x)=>t+x.esp,0),pct=esp?Math.min(100,Math.round(car/esp*100)):100;
   const alDia=fil.filter(x=>x.pct>=95).length;
   const sc=gente.map(e=>{const ds=sinCargar(e.nombre);return{e,ds,r:racha(ds)}}).filter(x=>x.r>=3).sort((a,b)=>b.ds.length-a.ds.length);
-  const areas=AREAS.map(a=>{const xs=fil.filter(x=>x.e.area===a);if(!xs.length)return null;const c=xs.reduce((t,x)=>t+x.car,0),e=xs.reduce((t,x)=>t+x.esp,0);return{a,n:xs.length,c,p:e?Math.min(100,Math.round(c/e*100)):100}}).filter(Boolean);
+  const areas=AREAS.map(a=>{const xs=fil.filter(x=>enArea(x.e,a));if(!xs.length)return null;const c=xs.reduce((t,x)=>t+x.car,0),e=xs.reduce((t,x)=>t+x.esp,0);return{a,n:xs.length,c,p:e?Math.min(100,Math.round(c/e*100)):100}}).filter(Boolean);
   const pend=ad?S.auts.filter(a=>a.estado==="pend"):[];
   let bkLocal=false;try{bkLocal=localStorage.getItem("eb-bk")===HOY}catch(e){}
   const kpi=(t,v,sub,cls,go)=>`<${go?`button type="button" data-go="${go}"`:"div"} class="kpi ${cls||""}"><span class="tag">${t}</span><span class="v">${v}</span><span class="muted" style="font-size:12px">${sub}</span></${go?"button":"div"}>`;
   const TIPO={dia:"Cargar fuera de plazo",editar:"Editar carga",cliente:"Alta de cliente",actividad:"Alta de actividad",vincular:"Vincular usuario"};
-  app.innerHTML=`${cabecera(EMP[ME].rol==="lider"?"Área "+esc(EMP[ME].area):"Estudio Borrione","Hola, "+esc(corto(ME).split(" ")[0]),`<div class="muted">${mesTxt(mes)[0].toUpperCase()+mesTxt(mes).slice(1)} · al ${parse(HOY).getDate()}/${parse(HOY).getMonth()+1}</div>`)}
+  app.innerHTML=`${cabecera(EMP[ME].rol==="lider"?(areasDe(EMP[ME]).length>1?"Áreas ":"Área ")+esc(areasTxt(EMP[ME])):"Estudio Borrione","Hola, "+esc(corto(ME).split(" ")[0]),`<div class="muted">${mesTxt(mes)[0].toUpperCase()+mesTxt(mes).slice(1)} · al ${parse(HOY).getDate()}/${parse(HOY).getMonth()+1}</div>`)}
     ${probarSel()}${nav()}
     <div class="kpis">
       ${kpi("Cargado al día",pct+"%",`${fmt(car)} de ${fmt(esp)} h`,pct<80?"w":"","reportes")}
@@ -791,7 +802,7 @@ function renderInicio(){
       </div>
       <section class="bal"><div class="row"><h2>Necesitan cargar</h2>${ad?`<button type="button" class="del" data-go="avisos">Ver todos</button>`:""}</div>
         ${sc.length?`<div class="list">${sc.slice(0,8).map(x=>`<div class="item"><div class="t">${esc(corto(x.e.nombre))}</div><div class="hrs"><span class="num warnc">${x.ds.length} días</span></div>
-          <div class="s">${esc(x.e.area)} · desde el ${fechaCorta(x.ds[0])}</div>${verAvisos(ME)?`<div class="hrs"><button class="del" data-cp="${esc(x.e.nombre)}">Copiar aviso</button></div>`:""}</div>`).join("")}</div>`:`<div class="empty">Todos al día: nadie tiene 3 días hábiles seguidos sin cargar.</div>`}</section>
+          <div class="s">${esc(areasTxt(x.e))} · desde el ${fechaCorta(x.ds[0])}</div>${verAvisos(ME)?`<div class="hrs"><button class="del" data-cp="${esc(x.e.nombre)}">Copiar aviso</button></div>`:""}</div>`).join("")}</div>`:`<div class="empty">Todos al día: nadie tiene 3 días hábiles seguidos sin cargar.</div>`}</section>
       ${areas.length<=1?`<section class="bal"><h2>Tu equipo</h2><div class="hbars">${fil.sort((a,b)=>a.pct-b.pct).map(x=>`<div class="hb"><div class="hl"><span>${esc(corto(x.e.nombre))}</span><span class="muted">${fmt(x.car)} de ${fmt(x.esp)} h</span></div><div class="ht"><span style="width:${x.pct}%;${x.pct<80?"background:var(--warn)":""}"></span></div><div class="num">${x.pct}%</div></div>`).join("")}</div></section>`:""}
     </div>`;
   bindYo();bindNav();
@@ -858,9 +869,9 @@ function bindPicks(set){
 // Arma los datos del reporte con los filtros actuales; lo usan la pantalla y las descargas.
 function datosReporte(){
   // Primero el área, después los empleados de esa área.
-  const visAll=visiblesRep(S.viewer);const areasVis=AREAS.filter(a=>visAll.some(e=>e.area===a));
+  const visAll=visiblesRep(S.viewer);const areasVis=AREAS.filter(a=>visAll.some(e=>enArea(e,a)));
   S.rarea=""; // Sin filtro por área: se filtra solo por empleado.
-  const visE=visAll.filter(e=>!S.rarea||e.area===S.rarea);const vis=visE.map(e=>e.nombre);
+  const visE=visAll.filter(e=>!S.rarea||enArea(e,S.rarea));const vis=visE.map(e=>e.nombre);
   S.remps=S.remps.filter(n=>vis.includes(n));if(!S.remps.length)S.remps=vis.slice();
   const sel=new Set(S.remps);
   const meses=listaMeses();
@@ -868,8 +879,7 @@ function datosReporte(){
   if(S.rmeses===undefined)S.rmeses=[S.rmes];
   S.rmeses=aLista(S.rmeses).filter(k=>meses.includes(k));
   const ms=(S.rmeses.length?S.rmeses:meses).slice().sort();S._ms=ms;S.rmes=ms[ms.length-1];
-  const areasSel=[...new Set(S.remps.map(n=>EMP[n].area))];
-  const cat={};S.cat.serv.slice().sort(porNombre).forEach(x=>cat[x.n]=x.sub.map(y=>y.n));
+    const cat={};S.cat.serv.slice().sort(porNombre).forEach(x=>cat[x.n]=x.sub.map(y=>y.n));
   S.rcli=aLista(S.rcli);S.rtar=aLista(S.rtar).filter(t=>cat[t]);S.rsub=aLista(S.rsub).filter(k=>S.rtar.includes(k.split("|")[0]));S.rfac="";
   const pasa=(x,mes)=>sel.has(x.emp)&&x.dia.slice(0,7)===mes&&(!S.rcli.length||S.rcli.includes(x.cliente))&&(!S.rtar.length||S.rtar.includes(x.tarea))&&(!S.rsub.length||S.rsub.includes(x.tarea+"|"+x.sub));
   const f=S.regs.filter(x=>ms.includes(x.dia.slice(0,7))&&pasa(x,x.dia.slice(0,7))).sort((a,b)=>a.dia<b.dia?-1:a.dia>b.dia?1:a.emp<b.emp?-1:1);
@@ -920,17 +930,19 @@ function renderReportes(){
   const subItems=S.rtar.flatMap(t=>D.cat[t].map(su=>({v:t+"|"+su,t:S.rtar.length>1?su+" · "+t:su})));
   const dif=tot-ant;
   // selector de empleados, agrupado por área
-  const grupos=AREAS.map(a=>{const es=D.vis.filter(e=>e.area===a);if(!es.length)return "";
+  const grupos=AREAS.map(a=>{const es=D.vis.filter(e=>enArea(e,a));if(!es.length)return "";
     return `<fieldset class="grp"><legend><label><input type="checkbox" class="garea" data-a="${a}" ${es.every(e=>S.remps.includes(e.nombre))?"checked":""}> ${a}</label></legend>
       ${es.map(e=>`<label class="emp"><input type="checkbox" class="cemp" value="${e.nombre}" ${S.remps.includes(e.nombre)?"checked":""}> ${corto(e.nombre)}${e.rol!=="emp"?` <span class="muted">· ${ROL_TXT[e.rol]}</span>`:""}</label>`).join("")}</fieldset>`}).join("");
   const so=S.rsort||"n",sd=S.rdir||1;
   const cmp=(a,b)=>{const va=so==="n"?corto(a.n):so==="pf"?(a.tot?a.tf/a.tot:-1):so==="pct"?(a.pct==null?-1:a.pct):a[so];const vb=so==="n"?corto(b.n):so==="pf"?(b.tot?b.tf/b.tot:-1):so==="pct"?(b.pct==null?-1:b.pct):b[so];return(typeof va==="string"?va.localeCompare(vb,"es"):va-vb)*sd};
   const pcCel=(pct)=>pct==null?`<td class="num">–</td>`:`<td class="pc ${pct<80?"lo":pct>=95?"hi":""}"><span class="pbar"><span style="width:${pct}%"></span></span><span class="num">${pct}%</span></td>`;
-  const filaE=e=>`<tr><td>${corto(e.n)}</td><td class="num">${fmt(e.tot)}</td>${pcCel(e.pct)}<td class="num">${e.tot?Math.round(e.tf/e.tot*100)+"%":"–"}</td><td class="num ${e.falta?"warnc":""}">${e.falta?fmt(e.falta):"–"}</td><td class="num">${e.extra?fmt(e.extra):"–"}</td></tr>`;
-  const areasT=AREAS.filter(a=>D.porEmp.some(e=>e.area===a));
-  const tablaEmp=areasT.map(a=>{const es=D.porEmp.filter(e=>e.area===a).sort(cmp);const sm=k=>es.reduce((t,e)=>t+e[k],0);const esp=sm("esp"),car=es.reduce((t,e)=>t+Math.min(e.car,e.esp||e.car),0),tt=sm("tot"),tf2=sm("tf");
+  const filaE=(e,a)=>`<tr><td>${corto(e.n)}${areasDe(EMP[e.n]).length>1?` <span class="muted">· también ${esc(areasDe(EMP[e.n]).filter(x=>x!==a).join(" y "))}</span>`:""}</td><td class="num">${fmt(e.tot)}</td>${pcCel(e.pct)}<td class="num">${e.tot?Math.round(e.tf/e.tot*100)+"%":"–"}</td><td class="num ${e.falta?"warnc":""}">${e.falta?fmt(e.falta):"–"}</td><td class="num">${e.extra?fmt(e.extra):"–"}</td></tr>`;
+  const areasT=AREAS.filter(a=>D.porEmp.some(e=>enArea(EMP[e.n],a)));
+  // Quien está en dos áreas aparece en las dos; las horas del área son solo las de sus tareas (ej. CONTABILIDAD en Contabilidad).
+  const tablaEmp=areasT.map(a=>{const es=D.porEmp.filter(e=>enArea(EMP[e.n],a)).sort(cmp);const sm=k=>es.reduce((t,e)=>t+e[k],0);const esp=sm("esp"),car=es.reduce((t,e)=>t+Math.min(e.car,e.esp||e.car),0);
+    const fa=f.filter(x=>areaReg(x)===a),tt=sum(fa),tf2=sum(fa.filter(fact));
     const pa=esp?Math.min(100,Math.round(es.reduce((t,e)=>t+e.car,0)/esp*100)):null;
-    return (areasT.length>1?`<tr class="ga"><td>${a} <span class="muted">(${es.length})</span></td><td class="num">${fmt(tt)}</td>${pcCel(pa)}<td class="num">${tt?Math.round(tf2/tt*100)+"%":"–"}</td><td class="num">${sm("falta")?fmt(sm("falta")):"–"}</td><td class="num">${sm("extra")?fmt(sm("extra")):"–"}</td></tr>`:"")+es.map(filaE).join("")}).join("");
+    return (areasT.length>1?`<tr class="ga"><td>${a} <span class="muted">(${es.length})</span></td><td class="num">${fmt(tt)}</td>${pcCel(pa)}<td class="num">${tt?Math.round(tf2/tt*100)+"%":"–"}</td><td class="num">${sm("falta")?fmt(sm("falta")):"–"}</td><td class="num">${sm("extra")?fmt(sm("extra")):"–"}</td></tr>`:"")+es.map(e=>filaE(e,a)).join("")}).join("");
   const th=(k,t)=>`<th><button type="button" data-so="${k}" ${so===k?`aria-sort="${sd>0?"ascending":"descending"}"`:""}>${t}${so===k?(sd>0?" ▲":" ▼"):""}</button></th>`;
   // por cliente
   const porCli={};f.forEach(x=>porCli[x.cliente]=(porCli[x.cliente]||0)+x.min);const clis=Object.entries(porCli).sort((a,b2)=>b2[1]-a[1]);const mc=clis.length?clis[0][1]:1;
@@ -988,7 +1000,7 @@ function renderReportes(){
   if($("clit"))$("clit").onclick=()=>{S.cliTodos=!S.cliTodos;render()};
   const setEmps=a=>{S.remps=a;render()};
   app.querySelectorAll(".cemp").forEach(c=>c.onchange=()=>{const n=c.value;setEmps(c.checked?S.remps.concat(n):S.remps.filter(x=>x!==n).length?S.remps.filter(x=>x!==n):S.remps)});
-  app.querySelectorAll(".garea").forEach(c=>c.onchange=()=>{const ns=D.vis.filter(e=>e.area===c.dataset.a).map(e=>e.nombre);const resto=S.remps.filter(x=>!ns.includes(x));setEmps(c.checked?resto.concat(ns):resto.length?resto:S.remps)});
+  app.querySelectorAll(".garea").forEach(c=>c.onchange=()=>{const ns=D.vis.filter(e=>enArea(e,c.dataset.a)).map(e=>e.nombre);const resto=S.remps.filter(x=>!ns.includes(x));setEmps(c.checked?resto.concat(ns):resto.length?resto:S.remps)});
   if($("ptodos"))$("ptodos").onclick=()=>setEmps(D.vis.map(e=>e.nombre));
   if($("pninguno"))$("pninguno").onclick=()=>setEmps([D.vis.some(e=>e.nombre===S.viewer)?S.viewer:D.vis[0].nombre]);
   bindPicks((id,v)=>{if(id==="mes")S.rmeses=v;if(id==="cli")S.rcli=v;if(id==="tar"){S.rtar=v;S.rsub=S.rsub.filter(k=>v.includes(k.split("|")[0]))}if(id==="sub")S.rsub=v;render()});
@@ -999,8 +1011,8 @@ function renderReportes(){
 // ---------- Descargas (PDF y Excel) ----------
 const horasDec=m=>Math.round(m/60*100)/100;
 function nombreArchivo(D,ext){const q=D.quien.replace(/[^\wÁÉÍÓÚáéíóúñÑ ]/g,"").trim().replace(/\s+/g,"-");const ms=MSEL();return `Horas-${q}-${ms.length>1?ms[0]+"_a_"+ms[ms.length-1]:S.rmes}.${ext}`}
-function filasResumen(D){return D.porEmp.map(e=>[corto(e.n),e.area,fmt(e.tot),horasDec(e.tot),fmt(e.tf),fmt(e.tot-e.tf),e.tot?Math.round(e.tf/e.tot*100)+"%":"–",e.dias,fmt(e.falta),fmt(e.extra)])}
-function filasDetalle(D){return D.f.map(x=>{const d=parse(x.dia);return[pad(d.getDate())+"/"+pad(d.getMonth()+1)+"/"+d.getFullYear(),corto(x.emp),EMP[x.emp].area,x.cliente,x.tarea,x.sub,fmt(x.min),horasDec(x.min),fact(x)?"Sí":"No",x.com]})}
+function filasResumen(D){return D.porEmp.map(e=>[corto(e.n),areasTxt(EMP[e.n]),fmt(e.tot),horasDec(e.tot),fmt(e.tf),fmt(e.tot-e.tf),e.tot?Math.round(e.tf/e.tot*100)+"%":"–",e.dias,fmt(e.falta),fmt(e.extra)])}
+function filasDetalle(D){return D.f.map(x=>{const d=parse(x.dia);return[pad(d.getDate())+"/"+pad(d.getMonth()+1)+"/"+d.getFullYear(),corto(x.emp),areaReg(x),x.cliente,x.tarea,x.sub,fmt(x.min),horasDec(x.min),fact(x)?"Sí":"No",x.com]})}
 const filtrosTxt=D=>`${D.quien} · ${cliTxt()} · ${D.que} · ${mesesTxt()}`;
 // Excel: ítem por ítem, con las mismas columnas que la plantilla de carga (hoja "Carga"), así se puede volver a importar.
 function armarXlsx(D){
@@ -1068,7 +1080,7 @@ function armarPdf(D){
       :[MS.length>1?"Horas de los meses":"Horas del mes",fh(hmes)+" h",`${dhab} días hábiles${nfer?" · "+nfer+(nfer===1?" feriado":" feriados"):""}`],
     ["Facturable",pct(tf)+"%",`${fh(tf)} h de ${fh(tot)} h`],
     ["Clientes atendidos",String(porC.length),`${porT.length} tareas distintas`]];
-  if(varios)cards.push(["Personas",String(emps.length),`${[...new Set(emps.map(e=>EMP[e].area))].length} áreas`]);
+  if(varios)cards.push(["Personas",String(emps.length),`${new Set(emps.flatMap(e=>areasDe(EMP[e]))).size} áreas`]);
   else{const e=D.porEmp[0];cards.push(["Extra del mes",fh(e.extra)+" h",e.falta?`faltan ${fh(e.falta)} h`:"mes completo"])}
   const cw=(W-2*M-(cards.length-1)*10)/cards.length;
   doc.setFontSize(6.6);const lin=c=>c[3]?doc.splitTextToSize(c[3].map(t=>"• "+t).join("\n"),cw-20).slice(0,4):[];
@@ -1095,8 +1107,8 @@ function armarPdf(D){
   const tortas=[
     ["Horas por tarea",topMas(sum(D.f,x=>x.tarea),6,k=>colT(k)).map(it=>({...it,n:it.n.startsWith("Otros")?it.n:nombreT(it.n)})),fh(tot),"horas"],
     ["Facturable",[["M","Mensual (abono)",AZ],["E","Extra",AZL],["I","Interna, no se factura",GR]].map(([k,n,c])=>({n,min:sum(D.f,x=>modeloDe(x.tarea))[k]||0,c})).filter(x=>x.min),pct(tf)+"%","facturable"]];
-  const ar=orden(sum(D.f,x=>EMP[x.emp].area));
-  if(varios&&ar.length>1)tortas.push(["Horas por área",topMas(sum(D.f,x=>EMP[x.emp].area),6,(k,i)=>PAL2[i%PAL2.length]),String(ar.length),"áreas"]);
+  const ar=orden(sum(D.f,areaReg));
+  if(varios&&ar.length>1)tortas.push(["Horas por área",topMas(sum(D.f,areaReg),6,(k,i)=>PAL2[i%PAL2.length]),String(ar.length),"áreas"]);
   else if(varios)tortas.push(["Horas por persona",topMas(sum(D.f,x=>x.emp),6,(k,i)=>PAL2[i%PAL2.length]).map(it=>({...it,n:EMP[it.n]?corto(it.n):it.n})),String(emps.length),"personas"]);
   else tortas.push(["Horas por cliente",topMas(sum(D.f,x=>x.cliente),5,(k,i)=>PAL2[i%PAL2.length]),String(porC.length),"clientes"]);
   tortas.forEach(([tit,items,c1,c2],i)=>{const x=M+i*(pw+g);panel(x,y,pw,ph,tit);
@@ -1106,8 +1118,8 @@ function armarPdf(D){
   // ===== Hoja 2: Detalle del mes (barras: clientes y subtareas) =====
   doc.addPage();encabezado("Detalle del mes");y=66;
   // Tareas más realizadas por área (o por persona si es una sola área)
-  if(varios){const ar2=orden(sum(D.f,x=>EMP[x.emp].area));const porArea=ar2.length>1;
-    const grupos=(porArea?ar2:orden(sum(D.f,x=>x.emp))).slice(0,5);const key=x=>porArea?EMP[x.emp].area:x.emp;
+  if(varios){const ar2=orden(sum(D.f,areaReg));const porArea=ar2.length>1;
+    const grupos=(porArea?ar2:orden(sum(D.f,x=>x.emp))).slice(0,5);const key=x=>porArea?areaReg(x):x.emp;
     const hh=150,wd=W-2*M;panel(M,y,wd,hh,porArea?"Tareas más realizadas por área":"Tareas más realizadas por persona","las 4 subtareas con más horas de cada "+(porArea?"área":"persona"));
     const cw2=(wd-24-(grupos.length-1)*14)/grupos.length;
     grupos.forEach(([gname,gm],i)=>{const x=M+12+i*(cw2+14);let yy=y+36;
@@ -1129,7 +1141,7 @@ function armarPdf(D){
 
   // ===== Hoja 2: Áreas y empleados =====
   if(varios){doc.addPage();encabezado("Áreas y empleados");y=66;
-    const pe=D.porEmp.filter(e=>e.tot);const areas=orden(sum(D.f,x=>EMP[x.emp].area));
+    const pe=D.porEmp.filter(e=>e.tot);const areas=orden(sum(D.f,areaReg));
     const filas=areas.length+pe.length,lw=W-2*M,rh=Math.min(18,Math.max(11,(H-66-110)/Math.max(1,filas)));
     panel(M,y,lw,42+filas*rh+24,"Horas por empleado, agrupadas por área","cada color de la barra es una tarea");
     const mx=Math.max(1,...pe.map(e=>e.tot)),lx=M+132,bw=lw-132-350;let yy=y+40;
@@ -1137,7 +1149,7 @@ function armarPdf(D){
     doc.setDrawColor(...LN);doc.line(M+6,y+37,W-M-6,y+37);
     for(const[a,am]of areas){doc.setFillColor(...BG);doc.rect(M+6,yy,lw-12,rh-2,"F");
       T(a,M+12,yy+rh/2+2.5,{b:1,s:8});T(`${fh(am)} h · ${pct(am)}% del total`,W-M-12,yy+rh/2+2.5,{s:7,c:MU,a:"right",b:1});yy+=rh;
-      for(const e of pe.filter(e=>e.area===a).sort((p,q)=>q.tot-p.tot)){T(cut(corto(e.n),112,7.8),M+18,yy+rh/2+2,{s:7.8});
+      for(const e of pe.filter(e=>enArea(EMP[e.n],a)).sort((p,q)=>q.tot-p.tot)){T(cut(corto(e.n),112,7.8),M+18,yy+rh/2+2,{s:7.8});
         const xs=orden(sum(D.f.filter(x=>x.emp===e.n),x=>x.tarea));let cx=lx;
         for(const[t,m]of xs){const Lb=bw*m/mx;doc.setFillColor(...colT(t));doc.rect(cx,yy+2,Lb,rh-6,"F");cx+=Lb}
         T(`${fh(e.tot)} h`,cx+5,yy+rh/2+2,{s:7.5,b:1});
@@ -1218,7 +1230,7 @@ async function armarExtras(){
   for(const e of emps){r++;let car=0;for(const x of S.regs)if(x.emp===e.nombre&&x.dia.slice(0,7)===mes)car+=x.min;
     const X=`(ROUND((D${r}+N(E${r})/24-F${r})*1440,0)/1440)`;const ci=cierreMes(mes,e.nombre),ca=cierreMes(mesAnt(mes),e.nombre),dv=ca&&ca.res==="devolver"?ca.min:0;
     const obs=[ca&&ca.res==="devolver"?`Devuelve ${hm(dv)} h de ${mesTxt(mesAnt(mes))}`:"",ci?`Cerró el mes el ${ci.ts.slice(0,10).split("-").reverse().join("/")}: ${RES_CIERRE[ci.res]}`:(mes>=CIERRE_DESDE&&HOY>mesFin(mes+"-01")?"No cerró el mes":"")].filter(Boolean).join(". ");
-    const row=[e.area,e.nombre,tm(e.jor),tm(car),dv?-Math.round(dv/60*100)/100:null,{formula:`($C$4-$C$5)*C${r}`},{formula:`IF(${X}<0,${X},0)`},{formula:`IF(${X}>=1/24,${X},0)`},null,{formula:`IF(COUNTIF($A$${FS}:$A$${FE},B${r})=0,"",SUMIF($A$${FS}:$A$${FE},B${r},$B$${FS}:$B$${FE}))`},
+    const row=[areasTxt(e),e.nombre,tm(e.jor),tm(car),dv?-Math.round(dv/60*100)/100:null,{formula:`($C$4-$C$5)*C${r}`},{formula:`IF(${X}<0,${X},0)`},{formula:`IF(${X}>=1/24,${X},0)`},null,{formula:`IF(COUNTIF($A$${FS}:$A$${FE},B${r})=0,"",SUMIF($A$${FS}:$A$${FE},B${r},$B$${FS}:$B$${FE}))`},
       {formula:`IF(J${r}="","",J${r}/(F${r}*24))`},0.5,{formula:`IF(K${r}="","",K${r}*(1+L${r}))`},{formula:`IF(M${r}="","",IF(I${r}="Guarda",0,M${r}*H${r}*24))`},{formula:`IF(N${r}="","",MROUND(N${r},100))`},0,{formula:`IF(O${r}="","",O${r}+P${r})`},null,ci&&ci.res==="guarda"?{formula:`IF(I${r}="Guarda",ROUND(H${r}*24,2),0)`}:null,obs||null];
     if(ci&&(ci.res==="cobra"||ci.res==="guarda"))row[8]=ci.res==="cobra"?"Cobra":"Guarda";
     row.forEach((v,i)=>{const c=ws.getCell(r,i+1);c.value=v;c.font=AR;
@@ -1953,7 +1965,7 @@ function renderVincular(){
   app.innerHTML=`<div class="login"><div style="display:flex;flex-direction:column;gap:14px">${logoImg()}<h1>Carga de horas</h1></div>
     <div class="card">${mio?`<h2>Esperando confirmación</h2><div>Le pediste a Administración que te vincule como <b>${esc(corto(mio.emp))}</b>. Falta que Administración apruebe tu cuenta: cuando lo hagan, esta pantalla se abre sola (no hace falta que hagas nada más).</div>`
       :`<h2>Primera vez</h2><div class="muted">Tu mail no está cargado en la lista del personal, así que hay un paso más: elegí tu nombre y Administración confirma que sos vos. Hasta que lo aprueben no vas a poder cargar horas; después entrás directo.</div>
-      <div class="field"><label for="vq">Quién sos</label><select id="vq"><option value="">Elegí tu nombre</option>${libres.map(e=>`<option value="${esc(e.nombre)}">${esc(corto(e.nombre))} · ${esc(e.area)}</option>`).join("")}</select></div>
+      <div class="field"><label for="vq">Quién sos</label><select id="vq"><option value="">Elegí tu nombre</option>${libres.map(e=>`<option value="${esc(e.nombre)}">${esc(corto(e.nombre))} · ${esc(areasTxt(e))}</option>`).join("")}</select></div>
       <div class="err" id="verr" hidden></div><button class="btn" id="vok">Enviar a Administración</button>`}</div></div>`;
   const b=document.getElementById("vok");if(b)b.onclick=()=>{const v=document.getElementById("vq").value;if(!v){const e=document.getElementById("verr");e.textContent="Elegí tu nombre.";e.hidden=false;return}
     S.auts.push({id:rid(),tipo:"vincular",uid:UID,emp:v,estado:"pend",ts:new Date().toISOString()});save();render()};
@@ -2061,7 +2073,7 @@ function renderAdmin(){
       ${AREAS.map(a=>{const es=EMPLEADOS.filter(e=>e.area===a).sort((x,y)=>x.nombre.localeCompare(y.nombre,"es"));if(!es.length)return "";
         return `<section class="cargado"><h3>${a}</h3><div class="list">${es.map(e=>`<div class="item crow ${e.act!==false?"":"baja"}">
           <div class="t">${esc(corto(e.nombre))}</div><div class="hrs"><span class="pill ${e.uid?"f":"nf"}">${e.uid?"Vinculado":"Sin vincular"}</span></div>
-          <div class="s">${ROL_TXT[e.rol]} · ${e.jor/60} h por día · ${esc(mailDe(e))} · ${resumenBloq(e)}${(b=>b.guardadas||b.usadas?` · Banco de horas: ${fmt(Math.max(0,b.saldo))} h`:"")(bancoDe(e.nombre))}${e.act===false?" · De baja":""}</div>
+          <div class="s">${areasDe(e).length>1?"También en "+esc(areasDe(e).slice(1).join(" y "))+" · ":""}${ROL_TXT[e.rol]} · ${e.jor/60} h por día · ${esc(mailDe(e))} · ${resumenBloq(e)}${(b=>b.guardadas||b.usadas?` · Banco de horas: ${fmt(Math.max(0,b.saldo))} h`:"")(bancoDe(e.nombre))}${e.act===false?" · De baja":""}</div>
           <div class="hrs"><button class="del" data-ue="${esc(e.nombre)}">Editar</button></div></div>`).join("")}</div></section>`}).join("")}
       <div class="hint">“Vinculado” quiere decir que la persona ya entró con su cuenta y Administración confirmó que es ella (desde Pedidos).</div>`;
   }else if(v==="licencias"){
@@ -2075,7 +2087,7 @@ function renderAdmin(){
     const fil=EMPLEADOS.filter(e=>e.act!==false&&e.rol!=="socio").map(e=>{const ds=sinCargar(e.nombre);return{e,ds,r:racha(ds)}}).filter(x=>x.r>=3).sort((a,b)=>b.ds.length-a.ds.length);
     cuerpo=`${cajaAvisos()}<div class="hint">Personas con 3 o más días hábiles seguidos sin cargar (últimos 30 días). Cada una ve el mismo aviso al abrir la app. Con “Copiar aviso” podés mandárselo por WhatsApp, Teams o mail.</div>
       ${fil.length?`<div class="list">${fil.map(x=>`<div class="item"><div class="t">${esc(corto(x.e.nombre))}</div><div class="hrs"><span class="num warnc">${x.ds.length} días</span></div>
-        <div class="s">${esc(x.e.area)} · ${x.ds.map(fechaCorta).join(", ")}</div><div class="hrs"><button class="del" data-cp="${esc(x.e.nombre)}">Copiar aviso</button></div></div>`).join("")}</div>`:`<div class="empty">Nadie tiene 3 días hábiles seguidos sin cargar.</div>`}`;
+        <div class="s">${esc(areasTxt(x.e))} · ${x.ds.map(fechaCorta).join(", ")}</div><div class="hrs"><button class="del" data-cp="${esc(x.e.nombre)}">Copiar aviso</button></div></div>`).join("")}</div>`:`<div class="empty">Nadie tiene 3 días hábiles seguidos sin cargar.</div>`}`;
   }else if(v==="importar"){
     cuerpo=`<section class="bal"><h2>Importar estadísticas</h2>
       <div>Subí el Excel de Estadísticas del mes (el que tiene la hoja “BBDD ESTADISTICAS”). La app pasa cada fila al empleado, cliente, tarea y subtarea que corresponde y te muestra un resumen antes de guardar.</div>
@@ -2118,6 +2130,7 @@ function editEmp(nombre){
     ${nuevo?`<div class="field"><label for="en">Apellido, Nombre</label><input id="en" placeholder="Pérez, Juan" autocomplete="off"></div>`:""}
     <div class="two"><div class="field"><label for="ea">Área</label><select id="ea">${AREAS.map(a=>`<option ${a===e.area?"selected":""}>${a}</option>`).join("")}</select></div>
       <div class="field"><label for="er">Rol</label><select id="er">${Object.entries(ROL_TXT).map(([k,t])=>`<option value="${k}" ${k===e.rol?"selected":""}>${t}</option>`).join("")}</select></div></div>
+    <div class="field"><span class="lbl">También trabaja en (opcional: para quien reparte su tiempo entre dos áreas)</span><div style="display:flex;flex-wrap:wrap;gap:4px 14px" id="eot">${AREAS.map(a=>`<label class="chk"><input type="checkbox" value="${a}" ${(e.otras||[]).includes(a)&&a!==e.area?"checked":""}> ${a}</label>`).join("")}</div><span class="hint">Aparece en los filtros y reportes de cada una. En los totales por área, cada carga va al área de su tarea.</span></div>
     <div class="field"><label for="eing">Fecha de ingreso (opcional: antes de esta fecha no le cuenta horas)</label><input id="eing" type="date" value="${esc(e.ingreso||"")}"></div>
     <div class="two"><div class="field"><label for="ej">Jornada (horas por día)</label><input id="ej" type="number" min="1" max="12" step="0.5" value="${e.jor/60}"></div>
       <div class="field"><label for="es">Estado</label><select id="es"><option value="1" ${e.act!==false?"selected":""}>Activo</option><option value="0" ${e.act===false?"selected":""}>De baja</option></select></div></div>
@@ -2148,7 +2161,8 @@ function editEmp(nombre){
   $("f").onsubmit=ev=>{ev.preventDefault();
     const j=Math.round(parseFloat(String($("ej").value).replace(",","."))*60);if(!(j>=60&&j<=720))return err("La jornada tiene que estar entre 1 y 12 horas.");
     const mail=$("em").value.trim().toLowerCase();if(mail&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail))return err("El mail no parece válido.");
-    const datos={area:$("ea").value,rol:$("er").value,jor:j,act:$("es").value==="1",mail,ingreso:$("eing").value};if(!mail)delete datos.mail;if(!datos.ingreso)delete datos.ingreso;if(Object.keys(hab).length)datos.hab=hab;
+    const area=$("ea").value,otras=[...$("eot").querySelectorAll("input:checked")].map(i=>i.value).filter(a=>a!==area);
+    const datos={area,otras,rol:$("er").value,jor:j,act:$("es").value==="1",mail,ingreso:$("eing").value};if(!mail)delete datos.mail;if(!datos.ingreso)delete datos.ingreso;if(Object.keys(hab).length)datos.hab=hab;
     if(nuevo){const n=$("en").value.trim().replace(/\s+/g," ");if(!/^[^,]+, ?[^,]+$/.test(n))return err("Escribilo como Apellido, Nombre.");const nn=n.replace(/, ?/,", ");if(EMP[nn])return err("Ya existe.");
       EMPLEADOS.push(Object.assign({nombre:nn},datos));aplicarEmps(EMPLEADOS)}
     else{Object.assign(e,datos);if(!datos.hab)delete e.hab;if(!datos.mail)delete e.mail;if(!datos.ingreso)delete e.ingreso;delete e.bloq;delete e.clis;if($("eu")&&$("eu").checked)delete e.uid}
@@ -2236,10 +2250,10 @@ function armarBackup(){
   const wb=XLSX.utils.book_new();
   const add=(n,rows,cols)=>{const ws=XLSX.utils.json_to_sheet(rows.length?rows:[{"(vacío)":""}]);if(cols)ws["!cols"]=cols.map(w=>({wch:w}));XLSX.utils.book_append_sheet(wb,ws,n)};
   const regs=S.regs.slice().sort((a,b)=>a.dia<b.dia?-1:a.dia>b.dia?1:a.emp.localeCompare(b.emp));
-  add("Registros",regs.map(x=>({Fecha:x.dia.split("-").reverse().join("/"),Empleado:x.emp,"Área":(EMP[x.emp]||{}).area||"",Cliente:x.cliente,Tarea:x.tarea,Subtarea:x.sub,"Período":x.per||"",Horas:fmt(x.min),Minutos:x.min,Facturable:fact(x)?"Sí":"No",Comentario:x.com||"",Origen:x.lic?"Licencia":x.origen||"App",Id:x.id})),[11,24,18,34,20,40,8,7,8,10,40,10,18]);
+  add("Registros",regs.map(x=>({Fecha:x.dia.split("-").reverse().join("/"),Empleado:x.emp,"Área":areaReg(x),Cliente:x.cliente,Tarea:x.tarea,Subtarea:x.sub,"Período":x.per||"",Horas:fmt(x.min),Minutos:x.min,Facturable:fact(x)?"Sí":"No",Comentario:x.com||"",Origen:x.lic?"Licencia":x.origen||"App",Id:x.id})),[11,24,18,34,20,40,8,7,8,10,40,10,18]);
   add("Clientes",S.cat.cli.slice().sort(porNombre).map(c=>({Cliente:c.n,Grupo:c.g||"",Estado:c.act?"Activo":"Baja"})),[40,34,8]);
   add("Tareas",S.cat.serv.flatMap(t=>t.sub.map(s=>({Tarea:t.n,Modelo:MODELO[t.m],Subtarea:s.n,Estado:t.act&&s.act?"Activa":"Baja"}))),[22,10,44,8]);
-  add("Usuarios",EMPLEADOS.map(e=>({Empleado:e.nombre,"Área":e.area,Rol:ROL_TXT[e.rol],"Jornada (h)":e.jor/60,Activo:e.act!==false?"Sí":"No",Vinculado:e.uid?"Sí":"No","Clientes y tareas":resumenBloq(e)+(e.hab?" — "+Object.entries(e.hab).map(([c,v])=>v===true?c+" (todas)":c+" ("+v.join(", ")+")").join("; "):"")})),[24,18,12,10,6,9,60]);
+  add("Usuarios",EMPLEADOS.map(e=>({Empleado:e.nombre,"Área":areasTxt(e),Rol:ROL_TXT[e.rol],"Jornada (h)":e.jor/60,Activo:e.act!==false?"Sí":"No",Vinculado:e.uid?"Sí":"No","Clientes y tareas":resumenBloq(e)+(e.hab?" — "+Object.entries(e.hab).map(([c,v])=>v===true?c+" (todas)":c+" ("+v.join(", ")+")").join("; "):"")})),[24,18,12,10,6,9,60]);
   add("Pedidos",S.auts.map(a=>({Fecha:(a.ts||"").slice(0,10),Tipo:TIPO_P[a.tipo||"dia"],Empleado:a.emp||"",Detalle:descPedido(a).replace(/<[^>]+>/g,""),Motivo:a.motivo||"",Estado:a.estado==="pend"?"Pendiente":a.estado==="ok"?"Aprobado":"Rechazado",Resuelto:a.por||""})),[11,20,22,60,40,10,22]);
   add("Licencias",S.lics.map(l=>({Empleado:l.emp,Tipo:tipoLic(l.sub),Desde:l.desde,Hasta:l.hasta,"Días":l.dias,Cancelada:l.cancel||"",Cargo:l.por||""})),[24,30,11,11,6,11,22]);
   add("Feriados",Object.entries(FERIADOS).sort().map(([d,n])=>({Fecha:d,Feriado:n})));
