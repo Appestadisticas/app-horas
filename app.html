@@ -534,7 +534,8 @@ function suscribir(){
   if(a.todo){
     on(DB.collection("regs").where("mes",">=",desde),onRegs);
     for(const c of ["auts","lics","cierres"])on(DB.collection(c),onCol(c,c));
-    for(const id of ["backup","avisos"])on(DB.doc("config/"+id),d=>onConfig({docs:d.exists?[d]:[]}));
+    // Al llegar un cambio (por ejemplo, el backup automático marcó el de hoy) se redibuja la pantalla para sacar el aviso.
+    for(const id of ["backup","avisos"])on(DB.doc("config/"+id),d=>{onConfig({docs:d.exists?[d]:[]});if(["regs","config","auts","lics","cierres"].every(x=>LLEGO.has(x)))refrescar()});
     if(CANEDIT){on(DB.collection("roles"),onRoles);on(DB.collection("altas"),onAltas)}
   }else if(a.ver){
     const f=c=>DB.collection(c).where("emp","in",a.ver);
