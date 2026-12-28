@@ -121,11 +121,20 @@
     const a=document.createElement("a");a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();
     setTimeout(()=>URL.revokeObjectURL(url),10000);}};
 
+  // Mails de pedidos: los manda avisar.php (MAIL_URL en config.js) con la sesión de quien está adentro.
+  // text/plain para que el navegador no tenga que preguntar antes (CORS simple).
+  const mail={send:async({para,asunto,texto})=>{
+    const url=window.MAIL_URL;const u=auth&&auth.currentUser;if(!url||!u)return false;
+    const token=await u.getIdToken();
+    const r=await fetch(url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({token,para,asunto,texto})});
+    return r.ok;}};
+
   window.claude={use:async n=>{
     if(n==="downloads")return downloads;
     const ok=await ready;if(!ok)return null;
     if(n==="db")return fs;
     if(n==="user")return user;
+    if(n==="mail")return mail;
     return null;}};
 
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",iniciar);else iniciar();
