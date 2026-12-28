@@ -437,6 +437,13 @@ function docsLocales(){
   return out;
 }
 const COLAS={};let PEND=0;
+// Si la app queda abierta de un día para el otro, HOY quedaría en la fecha de ayer (y el aviso del backup
+// saldría aunque el backup de hoy ya esté). Al cambiar el día, se recarga sola, cuando no hay nada guardándose.
+// (No recarga si la persona está escribiendo en un campo.)
+function nuevoDia(){const a=document.activeElement;if(iso(new Date())!==HOY&&PEND===0&&!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)))location.reload()}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)nuevoDia()});
+addEventListener("focus",nuevoDia);
+setInterval(nuevoDia,5*60*1000);
 function estadoSync(){const e=document.getElementById("sync");if(e)e.hidden=!PEND}
 function escribir(path,body){
   const prev=COLAS[path]||Promise.resolve();PEND++;estadoSync();
