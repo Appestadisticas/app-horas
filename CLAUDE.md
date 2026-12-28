@@ -9,6 +9,9 @@ https://appestadisticas.github.io/app-horas (la portada redirige a app.html).
   (Auth con mail y contraseña + Firestore). Así el código de la app casi no cambia.
 - `config.js`: datos públicos del proyecto Firebase `app-horas-eb`.
 - `importar.html`: página de administración (dueño, administradores, mails de afuera, importar backup Excel).
+- `hosting/avisar.php`: manda los mails de pedidos (nuevo → administradores; aprobado/rechazado → quien pidió) desde
+  appestadisticas@ con mail() del hosting de Duplika. NO lo publica GitHub: hay que subirlo a mano al cPanel
+  (public_html/app-horas/avisar.php). La dirección está en `MAIL_URL` de config.js. Solo manda a @estudioborrione.com.ar.
 - `firestore.rules`: reglas de la base. NO se aplican solas: hay que pegarlas en la consola de Firebase
   (Firestore → Reglas → Publicar) cada vez que cambian.
 

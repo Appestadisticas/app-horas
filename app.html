@@ -1,5 +1,5 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.gstatic.com https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://app-horas-eb.firebaseapp.com; frame-src https://app-horas-eb.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.gstatic.com https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://app-horas-eb.firebaseapp.com https://estudioborrione.com.ar https://www.estudioborrione.com.ar; frame-src https://app-horas-eb.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="no-referrer">
 <script>/* Que nadie pueda meter la app adentro de otra página (para engañar clics) */if(window.top!==window.self){try{window.top.location=window.self.location}catch(e){document.documentElement.style.display="none"}}</script>
 <link rel="icon" type="image/png" href="icon-32.png">
@@ -1528,7 +1528,7 @@ function abrir(fecha,ed){
     const bco=esComp(v)?bancoDe(ME,ed&&ed.id):null;const falta2=bco&&v.min>bco.saldo?(bco.saldo>0?"No te alcanza el banco de horas: tenés "+fmt(bco.saldo)+" h guardadas.":"No tenés horas guardadas en el banco de horas."):"";
     if(v.dia&&!puedeCargar(v.dia)){
       if(pendiente(v.dia)){$("err").textContent="Ya hay un pedido para ese día esperando respuesta.";$("err").hidden=false;return}
-      S.auts.push({id:rid(),tipo:"dia",emp:ME,dia:v.dia,motivo:v.com,estado:"pend",ts:new Date().toISOString()});
+      pedir({id:rid(),tipo:"dia",emp:ME,dia:v.dia,motivo:v.com,estado:"pend",ts:new Date().toISOString()});
       save();cerrar();render();toast("Pedido enviado a Virginia y Francisco");return}
     if(falta||falta2){$("err").textContent=falta||falta2;$("err").hidden=false;return}
     if(ed){const k=S.regs.findIndex(x=>x.id===ed.id);const nv=Object.assign({id:ed.id},ed.origen?{origen:ed.origen}:{},v);if(k>=0)S.regs[k]=nv;else S.regs.push(nv);save();toast("Actividad actualizada");verCargas(v.dia);return}
@@ -1981,7 +1981,7 @@ function renderVincular(){
       <div class="field"><label for="vq">Quién sos</label><select id="vq"><option value="">Elegí tu nombre</option>${libres.map(e=>`<option value="${esc(e.nombre)}">${esc(corto(e.nombre))} · ${esc(areasTxt(e))}</option>`).join("")}</select></div>
       <div class="err" id="verr" hidden></div><button class="btn" id="vok">Enviar a Administración</button>`}</div></div>`;
   const b=document.getElementById("vok");if(b)b.onclick=()=>{const v=document.getElementById("vq").value;if(!v){const e=document.getElementById("verr");e.textContent="Elegí tu nombre.";e.hidden=false;return}
-    S.auts.push({id:rid(),tipo:"vincular",uid:UID,emp:v,estado:"pend",ts:new Date().toISOString()});save();render()};
+    pedir({id:rid(),tipo:"vincular",uid:UID,emp:v,estado:"pend",ts:new Date().toISOString()});save();render()};
 }
 // ---------- Pedidos: cada uno pide; Administración aprueba ----------
 const TIPO_P={dia:"Cargar fuera de plazo",editar:"Editar fuera de plazo",cliente:"Alta de cliente",actividad:"Alta de actividad",vincular:"Vincular usuario"};
@@ -1992,6 +1992,33 @@ function descPedido(a){const d=a.dia?parse(a.dia):null;const f=d?`${d.getDate()}
     case "cliente":return `Pidió dar de alta el cliente <b>${esc(a.cli)}</b>${a.grupo?" ("+esc(a.grupo)+")":""}`;
     case "actividad":return `Pidió la subtarea <b>${esc(a.sub)}</b> en la tarea ${esc(a.tarea)}${a.nueva?" (tarea nueva)":""}`;
     case "vincular":return `La cuenta <span class="pname" data-uid="${esc(a.uid||"")}">con otro mail</span> dice ser ${esc(corto(a.emp))}`;}}
+// ---- Mails de pedidos ----
+// Pedido nuevo: mail a los administradores (rol admin en Usuarios). Aprobado o rechazado: mail a quien lo pidió.
+// Los manda avisar.php (hosting del estudio, MAIL_URL en config.js) desde appestadisticas@. Si falla, la app sigue igual.
+const sinHtml=h=>new DOMParser().parseFromString(String(h||""),"text/html").body.textContent;
+function avisarMail(para,asunto,texto){
+  para=[...new Set(para.filter(Boolean).map(x=>String(x).trim().toLowerCase()))];if(!para.length||!DB||!window.claude?.use)return;
+  window.claude.use("mail").then(m=>m&&m.send({para,asunto,texto})).catch(()=>{});
+}
+const mailDeNom=n=>EMP[n]?String(mailDe(EMP[n])||"").toLowerCase():"";
+const mailsAdmins=()=>EMPLEADOS.filter(e=>e.act!==false&&e.rol==="admin").map(mailDe);
+async function pedir(a){S.auts.push(a);
+  let quien=corto(a.emp),det=sinHtml(descPedido(a));
+  if(a.tipo==="vincular"){const m=USR?await USR.email().catch(()=>""):"";quien="La cuenta "+(m||"nueva");det=`${quien} dice ser ${corto(a.emp)}`}
+  const yo=a.tipo==="vincular"?"":mailDeNom(a.emp);
+  avisarMail(mailsAdmins().filter(m=>m&&m.toLowerCase()!==yo),`Pedido nuevo: ${TIPO_P[a.tipo||"dia"]} - ${a.tipo==="vincular"?corto(a.emp):quien}`,
+    `${a.tipo==="vincular"?det:quien+": "+det.replace(/^Pidió/,"pidió")}.${a.motivo?`\nMotivo: ${a.motivo}`:""}\n\nPara aprobarlo o rechazarlo, entrá a la app › Pedidos: ${APP_URL}`);
+}
+async function avisarRespuesta(a){
+  let para="",hola="";
+  if(a.tipo==="vincular"){try{const p=await USR.profiles([a.uid]);para=p[a.uid]&&p[a.uid].name||""}catch(e){}hola=corto(a.emp).split(" ")[0]}
+  else{const e=EMP[a.emp];para=e?mailDe(e):"";hola=corto(a.emp).split(" ")[0]}
+  if(!para||para.toLowerCase()===mailDeNom(ME))return;
+  const ok=a.estado==="ok",det=sinHtml(descPedido(a)).replace(/^Pidió/,"pediste").replace(/^La cuenta con otro mail dice ser .*/,"vincular esta cuenta con "+corto(a.emp));
+  const extra=!ok?"Si tenés dudas, consultalo con Administración.":a.tipo==="vincular"?"Ya podés entrar a la app con esta cuenta.":(a.tipo||"dia")==="dia"||a.tipo==="editar"?`Tenés ${HORAS_AUT} horas para hacerlo, hasta el ${venceAut(a).toLocaleString("es-AR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false})} h.`:"Ya lo podés elegir al cargar tus horas.";
+  avisarMail([para],`Tu pedido fue ${ok?"aprobado":"rechazado"}: ${TIPO_P[a.tipo||"dia"]}`,
+    `Hola ${hola},\n\n${corto(ME)} ${ok?"aprobó":"rechazó"} tu pedido: ${det}.\n${extra}\n\n${APP_URL}\n\nAdministración - Estudio Borrione`);
+}
 // Recuento de pedidos de carga o edición fuera de término, por persona (solo Administración, en Pedidos).
 function fueraTermino(){
   const todos=S.auts.filter(a=>(a.tipo||"dia")==="dia"||a.tipo==="editar").filter(a=>a.emp&&a.ts);
@@ -2050,7 +2077,7 @@ function renderPedidos(){
       if(a.tipo==="cliente"&&!S.cat.cli.some(c=>norm(c.n)===norm(a.cli)))S.cat.cli.push({n:a.cli,g:a.grupo||"",act:true});
       if(a.tipo==="actividad"){let t=servDe(a.tarea);if(!t){t={n:a.tarea,m:a.modelo||"E",act:true,sub:[]};S.cat.serv.push(t)}if(!t.sub.some(y=>norm(y.n)===norm(a.sub)))t.sub.push({n:a.sub,act:true})}
       if(a.tipo==="vincular"){if(!EMP[a.emp])return toast("Ese empleado ya no existe");EMPLEADOS.forEach(x=>{if(x.uid===a.uid)delete x.uid});EMP[a.emp].uid=a.uid}}
-    a.estado=e;a.por=ME;a.res=new Date().toISOString();save();render();toast(e==="ok"?"Aprobado":"Pedido rechazado")};
+    a.estado=e;a.por=ME;a.res=new Date().toISOString();save();render();avisarRespuesta(a);toast(e==="ok"?"Aprobado":"Pedido rechazado")};
   app.querySelectorAll("[data-ok]").forEach(b=>b.onclick=()=>set(b.dataset.ok,"ok"));
   app.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>set(b.dataset.r,"no"));
 }
@@ -2070,7 +2097,7 @@ function pedirPeriodo(){
     if((parse(h)-parse(d))/864e5>62)return err("El período puede ser de hasta 2 meses. Si necesitás más, hacé dos pedidos.");
     if(!m)return err("Escribí el motivo.");
     if(S.auts.some(a=>a.emp===ME&&a.estado==="pend"&&a.dia&&a.dia<=h&&(a.hasta||a.dia)>=d))return err("Ya tenés un pedido esperando respuesta para alguno de esos días.");
-    S.auts.push({id:rid(),tipo:"dia",emp:ME,dia:d,hasta:h,motivo:m,estado:"pend",ts:new Date().toISOString()});
+    pedir({id:rid(),tipo:"dia",emp:ME,dia:d,hasta:h,motivo:m,estado:"pend",ts:new Date().toISOString()});
     save();cerrar();render();toast("Pedido enviado a Virginia y Francisco")};
   document.getElementById("pd").focus()}
 function pedirCliente(){
@@ -2081,7 +2108,7 @@ function pedirCliente(){
   document.getElementById("f").onsubmit=e=>{e.preventDefault();const n=document.getElementById("pn").value.trim().replace(/\s+/g," ").toUpperCase();
     if(!n)return err("Escribí el nombre del cliente.");
     const ya=S.cat.cli.find(c=>norm(c.n)===norm(n));if(ya)return err(ya.act?"Ese cliente ya está en el padrón.":"Ese cliente está dado de baja: pedile a Administración que lo reactive.");
-    S.auts.push({id:rid(),tipo:"cliente",emp:ME,cli:n,grupo:document.getElementById("pg").value.trim(),motivo:document.getElementById("pm").value.trim(),estado:"pend",ts:new Date().toISOString()});
+    pedir({id:rid(),tipo:"cliente",emp:ME,cli:n,grupo:document.getElementById("pg").value.trim(),motivo:document.getElementById("pm").value.trim(),estado:"pend",ts:new Date().toISOString()});
     save();cerrar();render();toast("Pedido enviado a Administración")};
   document.getElementById("pn").focus()}
 function pedirActividad(){
@@ -2094,7 +2121,7 @@ function pedirActividad(){
   $("f").onsubmit=e=>{e.preventDefault();const nueva=$("pt").value==="__n";const t=(nueva?$("ptx").value:$("pt").value).trim().replace(/\s+/g," ").toUpperCase();const s=$("ps").value.trim().replace(/\s+/g," ").toUpperCase();
     if(!t)return err("Escribí el nombre de la tarea.");if(!s)return err("Escribí la subtarea.");
     const x=servDe(t);if(x&&x.sub.some(y=>norm(y.n)===norm(s)))return err("Esa subtarea ya existe en "+t+".");
-    S.auts.push({id:rid(),tipo:"actividad",emp:ME,tarea:t,sub:s,nueva:nueva&&!x,motivo:$("pm").value.trim(),estado:"pend",ts:new Date().toISOString()});
+    pedir({id:rid(),tipo:"actividad",emp:ME,tarea:t,sub:s,nueva:nueva&&!x,motivo:$("pm").value.trim(),estado:"pend",ts:new Date().toISOString()});
     save();cerrar();render();toast("Pedido enviado a Administración")};
   $("ps").focus()}
 function pedirEditar(x){
@@ -2102,7 +2129,7 @@ function pedirEditar(x){
     <div class="hint">Pasaron más de ${DIAS_ATRAS} días hábiles (o el mes ya cerró). Administración tiene que habilitar el día para que lo puedas corregir.</div>
     <div class="field"><label for="pm">Qué hay que corregir</label><textarea id="pm" rows="2"></textarea></div>`);
   document.getElementById("f").onsubmit=e=>{e.preventDefault();const m=document.getElementById("pm").value.trim();if(!m)return err("Contá brevemente qué hay que corregir.");
-    S.auts.push({id:rid(),tipo:"editar",emp:ME,dia:x.dia,reg:`${x.cliente} · ${x.sub} · ${fmt(x.min)} h`,motivo:m,estado:"pend",ts:new Date().toISOString()});
+    pedir({id:rid(),tipo:"editar",emp:ME,dia:x.dia,reg:`${x.cliente} · ${x.sub} · ${fmt(x.min)} h`,motivo:m,estado:"pend",ts:new Date().toISOString()});
     save();toast("Pedido enviado a Administración");verCargas(x.dia)}}
 // ---------- Admin: usuarios, licencias, recordatorios y respaldo ----------
 const TIPOS_LIC=[["VACACIONES","Vacaciones"],["LICENCIA POR MATERNIDAD","Licencia por embarazo / maternidad"],["ENFERMEDAD","Enfermedad"],["LICENCIA ESPECIALES","Licencia especial"]];
