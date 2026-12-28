@@ -254,6 +254,7 @@ button{cursor:pointer}
 .tbl th button{all:unset;cursor:pointer}
 .tbl th button[aria-sort]{color:var(--accent)}
 .tbl tr.ga td{background:var(--bg);font-weight:600;border-top:1px solid var(--line)}
+.tbl tr.ga[data-ga]{cursor:pointer}.tbl tr.ga[data-ga]:hover td{background:var(--line)}.tbl tr.ga .flecha{display:inline-block;width:1em;color:var(--muted,#888)}
 .pc{white-space:nowrap}
 .pbar{display:inline-block;width:48px;height:7px;border-radius:4px;background:var(--bg);overflow:hidden;vertical-align:middle;margin-right:6px;border:1px solid var(--line)}
 .pbar span{display:block;height:100%;background:var(--accent)}
@@ -950,7 +951,8 @@ function renderReportes(){
   const tablaEmp=areasT.map(a=>{const es=D.porEmp.filter(e=>enArea(EMP[e.n],a)).sort(cmp);const sm=k=>es.reduce((t,e)=>t+e[k],0);const esp=sm("esp"),car=es.reduce((t,e)=>t+Math.min(e.car,e.esp||e.car),0);
     const fa=f.filter(x=>areaReg(x)===a),tt=sum(fa),tf2=sum(fa.filter(fact));
     const pa=esp?Math.min(100,Math.round(es.reduce((t,e)=>t+e.car,0)/esp*100)):null;
-    return (areasT.length>1?`<tr class="ga"><td>${a} <span class="muted">(${es.length})</span></td><td class="num">${fmt(tt)}</td>${pcCel(pa)}<td class="num">${tt?Math.round(tf2/tt*100)+"%":"–"}</td><td class="num">${sm("falta")?fmt(sm("falta")):"–"}</td><td class="num">${sm("extra")?fmt(sm("extra")):"–"}</td></tr>`:"")+es.map(e=>filaE(e,a)).join("")}).join("");
+    const ab=areasT.length<2||(S.rab||[]).includes(a);
+    return (areasT.length>1?`<tr class="ga" data-ga="${esc(a)}" tabindex="0" role="button" aria-expanded="${ab}" title="${ab?"Cerrar":"Abrir"} ${esc(a)}"><td><span class="flecha">${ab?"▾":"▸"}</span> ${a} <span class="muted">(${es.length})</span></td><td class="num">${fmt(tt)}</td>${pcCel(pa)}<td class="num">${tt?Math.round(tf2/tt*100)+"%":"–"}</td><td class="num">${sm("falta")?fmt(sm("falta")):"–"}</td><td class="num">${sm("extra")?fmt(sm("extra")):"–"}</td></tr>`:"")+(ab?es.map(e=>filaE(e,a)).join(""):"")}).join("");
   const th=(k,t)=>`<th><button type="button" data-so="${k}" ${so===k?`aria-sort="${sd>0?"ascending":"descending"}"`:""}>${t}${so===k?(sd>0?" ▲":" ▼"):""}</button></th>`;
   // por cliente
   const porCli={};f.forEach(x=>porCli[x.cliente]=(porCli[x.cliente]||0)+x.min);const clis=Object.entries(porCli).sort((a,b2)=>b2[1]-a[1]);const mc=clis.length?clis[0][1]:1;
@@ -994,7 +996,8 @@ function renderReportes(){
     ${uno?`<section class="bal"><h2>${MSEL().length>1?"Saldo de los meses elegidos":"Saldo del mes"}</h2>
       ${(n=>`<div class="stats"><div class="stat"><span class="tag">${MSEL().length>1?"Horas de los meses":"Horas del mes"}</span><span class="num">${fmt(n.esperadas)}</span></div><div class="stat falta"><span class="tag">Faltan</span><span class="num">${fmt(n.falta)}</span></div><div class="stat extra"><span class="tag">Extra</span><span class="num">${fmt(n.extra)}</span></div></div>`)(netoMeses(MSEL(),uno))}
     </section>`:""}
-    ${S.remps.length>1?`<section class="bal"><h2>Por empleado</h2><div class="hint">“% al día”: horas cargadas contra las que correspondían hasta ayer. Tocá un título para ordenar.</div>
+    ${S.remps.length>1?`<section class="bal"><h2>Por empleado</h2><div class="hint">“% al día”: horas cargadas contra las que correspondían hasta ayer. Tocá un título para ordenar.${areasT.length>1?" Tocá un área para ver u ocultar su gente.":""}</div>
+      ${areasT.length>1?`<div class="pkbar"><button type="button" class="del" id="gaT">${areasT.every(a=>(S.rab||[]).includes(a))?"Cerrar todas":"Abrir todas"}</button></div>`:""}
       <div style="overflow-x:auto"><table class="tbl"><thead><tr>${th("n","Empleado")}${th("tot","Horas")}${th("pct","% al día")}${th("pf","Fact.")}${th("falta","Faltan")}${th("extra","Extra")}</tr></thead><tbody>${tablaEmp}</tbody></table></div></section>`:""}
     ${S.rcli.length!==1&&clis.length?`<section class="bal"><h2>Horas por cliente</h2><div class="hbars">${filasCli}</div>${clis.length>10?`<button type="button" class="del" id="clit" style="align-self:flex-start">${S.cliTodos?"Ver menos":"Ver los "+clis.length+" clientes"}</button>`:""}</section>`:""}
     <section class="bal"><h2>${MSEL().length>1?"Horas por mes":"Horas por día"}</h2><div class="chart">${tot?svg:`<div class="empty">No hay horas cargadas con estos filtros.</div>`}</div></section>
@@ -1006,6 +1009,8 @@ function renderReportes(){
   const fb=app.querySelector(".fbox");if(fb)fb.ontoggle=()=>{if(!ancho)S.fOpen=fb.open};
   app.querySelectorAll("[data-so]").forEach(b=>b.onclick=()=>{const k=b.dataset.so;if(S.rsort===k)S.rdir=-(S.rdir||1);else{S.rsort=k;S.rdir=k==="n"?1:-1}render()});
   if($("clit"))$("clit").onclick=()=>{S.cliTodos=!S.cliTodos;render()};
+  app.querySelectorAll("tr[data-ga]").forEach(r=>{const t=()=>{const a=r.dataset.ga,ab=S.rab||[];S.rab=ab.includes(a)?ab.filter(x=>x!==a):ab.concat(a);render()};r.onclick=t;r.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();t()}}});
+  if($("gaT"))$("gaT").onclick=()=>{const ts=[...app.querySelectorAll("tr[data-ga]")].map(r=>r.dataset.ga);S.rab=ts.every(a=>(S.rab||[]).includes(a))?[]:ts;render()};
   const setEmps=a=>{S.remps=a;render()};
   app.querySelectorAll(".cemp").forEach(c=>c.onchange=()=>{const n=c.value;setEmps(c.checked?S.remps.concat(n):S.remps.filter(x=>x!==n).length?S.remps.filter(x=>x!==n):S.remps)});
   app.querySelectorAll(".garea").forEach(c=>c.onchange=()=>{const ns=D.vis.filter(e=>enArea(e,c.dataset.a)).map(e=>e.nombre);const resto=S.remps.filter(x=>!ns.includes(x));setEmps(c.checked?resto.concat(ns):resto.length?resto:S.remps)});
