@@ -1992,6 +1992,33 @@ function descPedido(a){const d=a.dia?parse(a.dia):null;const f=d?`${d.getDate()}
     case "cliente":return `Pidió dar de alta el cliente <b>${esc(a.cli)}</b>${a.grupo?" ("+esc(a.grupo)+")":""}`;
     case "actividad":return `Pidió la subtarea <b>${esc(a.sub)}</b> en la tarea ${esc(a.tarea)}${a.nueva?" (tarea nueva)":""}`;
     case "vincular":return `La cuenta <span class="pname" data-uid="${esc(a.uid||"")}">con otro mail</span> dice ser ${esc(corto(a.emp))}`;}}
+// Recuento de pedidos de carga o edición fuera de término, por persona (solo Administración, en Pedidos).
+function fueraTermino(){
+  const todos=S.auts.filter(a=>(a.tipo||"dia")==="dia"||a.tipo==="editar").filter(a=>a.emp&&a.ts);
+  if(!todos.length)return `<section class="cargado"><h2>Pedidos fuera de término</h2><div class="empty">Nadie pidió cargar ni editar días fuera de término.</div></section>`;
+  const meses=[...new Set(todos.map(a=>a.ts.slice(0,7)))].sort().reverse(),anios=[...new Set(meses.map(m=>m.slice(0,4)))];
+  let per=S.ftPer||"todo";if(per!=="todo"&&!meses.includes(per)&&!anios.includes(per))per="todo";
+  const L=todos.filter(a=>per==="todo"||a.ts.startsWith(per));
+  const nDias=a=>{if(a.tipo==="editar")return 1;let n=0;const h=a.hasta||a.dia;for(let x=a.dia;x<=h;x=iso(addDays(parse(x),1)))if(!noLaborable(x))n++;return n||1};
+  const P={};for(const a of L){const p=P[a.emp]=P[a.emp]||{emp:a.emp,n:0,carga:0,edit:0,dias:0,ok:0,no:0,pend:0,sin:0,items:[]};
+    p.n++;a.tipo==="editar"?p.edit++:p.carga++;p.dias+=nDias(a);a.estado==="pend"?p.pend++:a.estado==="ok"?p.ok++:p.no++;if(!(a.motivo||"").trim())p.sin++;p.items.push(a)}
+  const filas=Object.values(P).sort((a,b)=>b.n-a.n||b.dias-a.dias||a.emp.localeCompare(b.emp));
+  const mesTxt=m=>MESES[+m.slice(5)-1]+" "+m.slice(0,4);
+  const opts=`<option value="todo">Todo</option>${anios.map(y=>`<option value="${y}" ${per===y?"selected":""}>Año ${y}</option>`).join("")}${meses.map(m=>`<option value="${m}" ${per===m?"selected":""}>${mesTxt(m)}</option>`).join("")}`;
+  const fch=t=>{const d=new Date(t);return pad(d.getDate())+"/"+pad(d.getMonth()+1)+"/"+d.getFullYear()};
+  const estT=a=>a.estado==="pend"?`<span class="pill ej">Esperando</span>`:a.estado==="ok"?`<span class="pill f">Aprobado</span>`:`<span class="pill nf">Rechazado</span>`;
+  const top=filas[0],tot=L.length;
+  const cuerpo=!filas.length?`<div class="empty">No hubo pedidos fuera de término en ese período.</div>`:`
+    <div class="hint">${tot} pedido${tot===1?"":"s"} de ${filas.length} persona${filas.length===1?"":"s"}. El que más pidió: <b>${esc(corto(top.emp))}</b> (${top.n}). Tocá una persona para ver cada pedido y su motivo.</div>
+    <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Empleado</th><th>Pedidos</th><th>Cargar</th><th>Editar</th><th>Días</th><th>Aprob.</th><th>Rech.</th></tr></thead><tbody>
+      ${filas.map(p=>`<tr><td>${esc(corto(p.emp))}</td><td class="num"><b>${p.n}</b></td><td class="num">${p.carga}</td><td class="num">${p.edit}</td><td class="num">${p.dias}</td><td class="num">${p.ok}</td><td class="num">${p.no}</td></tr>`).join("")}
+      <tr class="ga"><td>Total</td><td class="num">${tot}</td><td class="num">${filas.reduce((s,p)=>s+p.carga,0)}</td><td class="num">${filas.reduce((s,p)=>s+p.edit,0)}</td><td class="num">${filas.reduce((s,p)=>s+p.dias,0)}</td><td class="num">${filas.reduce((s,p)=>s+p.ok,0)}</td><td class="num">${filas.reduce((s,p)=>s+p.no,0)}</td></tr>
+    </tbody></table></div>
+    <div class="list" style="margin-top:12px">${filas.map(p=>`<details class="fbox" data-ft="${esc(p.emp)}" ${(S.ftOpen||{})[p.emp]?"open":""}><summary><span>${esc(corto(p.emp))}</span><span class="muted">${p.n} pedido${p.n===1?"":"s"} · ${p.dias} día${p.dias===1?"":"s"}${p.sin?" · "+p.sin+" sin motivo":""}</span></summary>
+      <div class="list" style="padding:10px 12px">${p.items.slice().sort((a,b)=>b.ts.localeCompare(a.ts)).map(a=>`<div class="item"><div class="t">${fch(a.ts)} · ${esc(TIPO_P[a.tipo||"dia"])}</div><div class="hrs">${estT(a)}</div>
+        <div class="s">${descPedido(a)}. Motivo: ${(a.motivo||"").trim()?"<b>"+esc(a.motivo)+"</b>":`<span class="muted">no puso motivo</span>`}</div><div></div></div>`).join("")}</div></details>`).join("")}</div>`;
+  return `<section class="cargado"><h2>Pedidos fuera de término</h2><div class="hint">Cuántas veces pidió cada persona cargar o editar días fuera de término, y por qué. Se cuenta por la fecha en que hizo el pedido.</div>
+    <div class="field"><label for="ftper">Período</label><select id="ftper">${opts}</select></div>${cuerpo}</section>`}
 function renderPedidos(){
   const ad=esAdmin(ME);
   const pend=S.auts.filter(a=>a.estado==="pend");const hechos=S.auts.filter(a=>a.estado!=="pend").slice(-12).reverse();
@@ -2011,10 +2038,13 @@ function renderPedidos(){
     <section class="cargado"><h2>Mis pedidos</h2>${mios.length?`<div class="list">${mios.map(a=>fila(a,false)).join("")}</div>`:`<div class="empty">Todavía no hiciste pedidos.</div>`}</section>
     ${ad?`<section class="cargado"><h2>Para aprobar</h2>${pend.length?`<div class="list">${pend.map(a=>fila(a,true)).join("")}</div>`:`<div class="empty">No hay pedidos pendientes.</div>`}
       ${CANEDIT||!DB?"":`<div class="note">Para aprobar altas y usuarios tu mail tiene que figurar como administrador. Pedíselo a Francisco.</div>`}</section>
+    ${fueraTermino()}
     ${hechos.length?`<section class="cargado"><h2>Últimos resueltos</h2><div class="list">${hechos.map(a=>fila(a,false)).join("")}</div></section>`:""}`:""}`;
   bindYo();bindNav();nombresUid();
   const $=id=>document.getElementById(id);
   $("pcli").onclick=pedirCliente;$("pact").onclick=pedirActividad;$("pper").onclick=pedirPeriodo;
+  if($("ftper"))$("ftper").onchange=()=>{S.ftPer=$("ftper").value;render()};
+  app.querySelectorAll("details[data-ft]").forEach(d=>d.ontoggle=()=>{S.ftOpen=S.ftOpen||{};S.ftOpen[d.dataset.ft]=d.open});
   const set=(id,e)=>{const a=S.auts.find(x=>x.id===id);if(!a)return;
     if(e==="ok"){
       if(a.tipo==="cliente"&&!S.cat.cli.some(c=>norm(c.n)===norm(a.cli)))S.cat.cli.push({n:a.cli,g:a.grupo||"",act:true});
